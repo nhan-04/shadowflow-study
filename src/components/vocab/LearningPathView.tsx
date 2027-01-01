@@ -7,7 +7,6 @@ import {
   Download,
   Flame,
   Pin,
-  Plus,
   RotateCcw,
   SlidersHorizontal,
   Sparkles,
@@ -28,7 +27,7 @@ import {
   type LearningState,
   type LevelBand,
 } from '@/lib/learning-path';
-import { getAllStories, parseStoryScript, type RootStory } from '@/lib/stories';
+import { BUILT_IN_STORIES, type RootStory } from '@/lib/stories';
 import type { VocabIndex } from '@/lib/vocab';
 
 interface LearningPathViewProps {
@@ -38,7 +37,6 @@ interface LearningPathViewProps {
   onImportState: (next: LearningState) => void;
   onOpenFamily: (familyKey: string) => void;
   onOpenStory: (story: RootStory) => void;
-  onSaveCustomStory: (story: RootStory) => void;
   onStartReview: () => void;
 }
 
@@ -59,19 +57,12 @@ export function LearningPathView({
   onImportState,
   onOpenFamily,
   onOpenStory,
-  onSaveCustomStory,
   onStartReview,
 }: LearningPathViewProps) {
   const [editingGoal, setEditingGoal] = useState(!state.profile.setupDone);
   const [draftBand, setDraftBand] = useState<LevelBand>(state.profile.levelBand);
   const [draftTopics, setDraftTopics] = useState<string[]>(state.profile.focusTopics);
   const [draftGoal, setDraftGoal] = useState<5 | 10 | 15>(state.profile.dailyGoal);
-
-  // Quick paste-script Story creator
-  const [showCreateStory, setShowCreateStory] = useState(false);
-  const [storyRootKey, setStoryRootKey] = useState('vid');
-  const [storyTitle, setStoryTitle] = useState('');
-  const [storyScript, setStoryScript] = useState('');
 
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -92,32 +83,13 @@ export function LearningPathView({
     return { mastered, familiar, learning };
   }, [state.words]);
 
-  const allStories = useMemo(() => getAllStories(state.customStories), [state.customStories]);
   const orderedStories = useMemo(() => {
-    const entries = Object.values(allStories);
-    entries.sort((a, b) => {
-      const ia = STORY_PRIORITY.indexOf(a.familyKey);
-      const ib = STORY_PRIORITY.indexOf(b.familyKey);
-      if (ia !== -1 && ib !== -1) return ia - ib;
-      if (ia !== -1) return -1;
-      if (ib !== -1) return 1;
-      return a.title.localeCompare(b.title);
-    });
-    return entries;
-  }, [allStories]);
+    return STORY_PRIORITY.map((k) => BUILT_IN_STORIES[k]).filter(Boolean);
+  }, []);
 
   const recommendedKeys = useMemo(
     () => recommendFamilies(state, index, 8),
     [state, index]
-  );
-
-  const boundRootsList = useMemo(
-    () =>
-      Object.entries(index.families)
-        .filter(([, f]) => f.kind === 'bound')
-        .sort((a, b) => b[1].words.length - a[1].words.length)
-        .slice(0, 60),
-    [index]
   );
 
   const isPresetSelected = (keys: string[]) => keys.some((k) => draftTopics.includes(k));
@@ -172,17 +144,6 @@ export function LearningPathView({
         description: err instanceof Error ? err.message : 'File JSON không hợp lệ.',
       });
     }
-  };
-
-  const handleCreateStory = () => {
-    if (!storyScript.trim()) return;
-    const parsed = parseStoryScript(storyRootKey, storyScript, index, storyTitle);
-    onSaveCustomStory(parsed);
-    setShowCreateStory(false);
-    setStoryTitle('');
-    setStoryScript('');
-    onOpenStory(parsed);
-    toast('Đã tạo Root Story mới');
   };
 
   const goalPct = Math.min(1, todayCount / state.profile.dailyGoal);
@@ -412,77 +373,12 @@ export function LearningPathView({
 
       {/* Root Stories Showcase */}
       <section className="flex flex-col gap-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Sparkles className="size-4 text-amber-400" aria-hidden="true" />
-            <h2 className="text-lg font-bold tracking-tight text-slate-950 dark:text-white">
-              Câu chuyện gốc từ
-            </h2>
-          </div>
-
-          <GlassButton
-            size="sm"
-            icon={<Plus aria-hidden="true" />}
-            onClick={() => setShowCreateStory((v) => !v)}
-          >
-            {showCreateStory ? 'Đóng' : 'Dán kịch bản tạo Story'}
-          </GlassButton>
+        <div className="flex items-center gap-2">
+          <Sparkles className="size-4 text-amber-400" aria-hidden="true" />
+          <h2 className="text-lg font-bold tracking-tight text-slate-950 dark:text-white">
+            Câu chuyện gốc từ
+          </h2>
         </div>
-
-        {showCreateStory && (
-          <div className="sf-hero-glass sf-enter flex flex-col gap-3 p-5">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700 dark:text-slate-300">
-                <span>Chọn gốc từ</span>
-                <select
-                  value={storyRootKey}
-                  onChange={(e) => setStoryRootKey(e.target.value)}
-                  className="rounded-xl border border-slate-900/12 bg-white/75 px-3 py-2 text-sm text-slate-900 outline-none focus:border-sky-400 dark:border-white/15 dark:bg-slate-950/70 dark:text-white"
-                >
-                  {boundRootsList.map(([fk, fam]) => (
-                    <option key={fk} value={fk}>
-                      {fam.label} — {fam.glossVi}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700 dark:text-slate-300">
-                <span>Tên câu chuyện (tùy chọn)</span>
-                <input
-                  type="text"
-                  value={storyTitle}
-                  onChange={(e) => setStoryTitle(e.target.value)}
-                  placeholder="VD: Chuyện ở quán cà phê..."
-                  className="rounded-xl border border-slate-900/12 bg-white/75 px-3 py-2 text-sm text-slate-900 outline-none focus:border-sky-400 dark:border-white/15 dark:bg-slate-950/70 dark:text-white"
-                />
-              </label>
-            </div>
-
-            <textarea
-              rows={7}
-              value={storyScript}
-              onChange={(e) => setStoryScript(e.target.value)}
-              placeholder={`Dán kịch bản theo mẫu:\n**[00:00 – 00:03 | Hook]** ...\n**[00:10 – 00:22 | Hồi 1 — Word]** ...`}
-              className="sf-scroll rounded-xl border border-slate-900/12 bg-white/75 p-3 font-mono text-xs text-slate-900 outline-none focus:border-sky-400 dark:border-white/15 dark:bg-slate-950/70 dark:text-slate-100"
-            />
-
-            <div className="flex justify-end gap-2">
-              <GlassButton size="sm" onClick={() => setShowCreateStory(false)}>
-                Hủy
-              </GlassButton>
-              <GlassButton
-                size="sm"
-                material="tinted"
-                className="bg-sky-500 text-white"
-                disabled={!storyScript.trim()}
-                onClick={handleCreateStory}
-              >
-                Tạo thẻ Story
-              </GlassButton>
-            </div>
-          </div>
-        )}
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {orderedStories.map((st) => {
@@ -495,7 +391,7 @@ export function LearningPathView({
                 key={st.familyKey}
                 type="button"
                 onClick={() => onOpenStory(st)}
-                className="sf-glass-card sf-press group relative flex min-h-[210px] cursor-pointer flex-col justify-between overflow-hidden text-left"
+                className="sf-glass-card sf-press group relative flex min-h-[215px] cursor-pointer flex-col justify-between overflow-hidden text-left"
               >
                 {thumb && (
                   <img
@@ -510,9 +406,14 @@ export function LearningPathView({
                 />
 
                 <div className="relative z-10 flex items-center justify-between gap-2 p-4">
-                  <span className="font-mono-tabular rounded-full border border-amber-300/45 bg-black/45 px-2.5 py-0.5 text-[11px] font-bold text-amber-200 backdrop-blur-md">
-                    {fam?.label || st.familyKey.toUpperCase()}
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-mono-tabular rounded-full border border-amber-300/45 bg-black/45 px-2.5 py-0.5 text-[11px] font-bold text-amber-200 backdrop-blur-md">
+                      {fam?.label || st.familyKey.toUpperCase()}
+                    </span>
+                    <span className="font-mono-tabular rounded-full border border-white/20 bg-black/40 px-2 py-0.5 text-[10px] font-semibold text-white/90 backdrop-blur-md">
+                      {st.steps.length} từ
+                    </span>
+                  </div>
                   <ArrowRight
                     className="size-4 text-white/75 transition-transform duration-200 group-hover:translate-x-0.5"
                     aria-hidden="true"
@@ -521,7 +422,7 @@ export function LearningPathView({
 
                 <div className="relative z-10 flex flex-col gap-1 p-4 pt-10">
                   <h3 className="text-base font-bold leading-snug text-white">{st.title}</h3>
-                  <p className="font-mono-tabular truncate text-xs text-amber-200/90">
+                  <p className="font-mono-tabular line-clamp-2 text-xs text-amber-200/90">
                     {wordsPreview}
                   </p>
                 </div>
@@ -546,7 +447,7 @@ export function LearningPathView({
             if (!fam) return null;
             const mastery = getFamilyMastery(state, fam);
             const isPinned = state.pinnedRoots.includes(fk);
-            const hasStory = Object.hasOwn(allStories, fk);
+            const hasStory = Object.hasOwn(BUILT_IN_STORIES, fk);
 
             return (
               <button

@@ -39,7 +39,7 @@ import {
   type LearningState,
   type WordMasteryStatus,
 } from '@/lib/learning-path';
-import { getAllStories, type RootStory } from '@/lib/stories';
+import { BUILT_IN_STORIES, type RootStory } from '@/lib/stories';
 import {
   ALLOWED_LEVELS,
   loadDrillProgress,
@@ -178,11 +178,6 @@ export function VocabHub() {
     };
   }, [filterOpen]);
 
-  const allStories = useMemo(
-    () => getAllStories(learningState.customStories),
-    [learningState.customStories]
-  );
-
   const handleUpdateProfile = useCallback(
     (profile: LearningProfile) => {
       updateLearningState((prev) => ({ ...prev, profile }));
@@ -205,20 +200,6 @@ export function VocabHub() {
   const handleTogglePin = useCallback(
     (familyKey: string) => {
       updateLearningState((prev) => togglePinnedRoot(prev, familyKey));
-    },
-    [updateLearningState]
-  );
-
-  const handleSaveCustomStory = useCallback(
-    (story: RootStory) => {
-      updateLearningState((prev) => ({
-        ...prev,
-        customStories: {
-          ...prev.customStories,
-          [story.familyKey]: story,
-        },
-      }));
-      setActiveStory((cur) => (cur?.familyKey === story.familyKey ? story : cur));
     },
     [updateLearningState]
   );
@@ -319,7 +300,7 @@ export function VocabHub() {
   }
 
   if (activeStory) {
-    const liveStory = allStories[activeStory.familyKey] ?? activeStory;
+    const liveStory = BUILT_IN_STORIES[activeStory.familyKey] ?? activeStory;
     return (
       <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6">
         <VocabStoryView
@@ -330,7 +311,6 @@ export function VocabHub() {
             setActiveStory(null);
             setActiveCard({ familyKey: fk, word: w });
           }}
-          onSaveCustomStory={handleSaveCustomStory}
         />
       </div>
     );
@@ -363,7 +343,7 @@ export function VocabHub() {
           familyKey={activeCard.familyKey}
           selectedWord={activeCard.word}
           learningState={learningState}
-          story={allStories[activeCard.familyKey]}
+          story={BUILT_IN_STORIES[activeCard.familyKey]}
           onSelectWord={(w) => setActiveCard((cur) => (cur ? { ...cur, word: w } : null))}
           onSelectFamily={(fk, w = null) => setActiveCard({ familyKey: fk, word: w })}
           onSelectTopic={(tk) => {
@@ -603,7 +583,6 @@ export function VocabHub() {
           onImportState={handleImportState}
           onOpenFamily={(fk) => setActiveCard({ familyKey: fk, word: null })}
           onOpenStory={(st) => setActiveStory(st)}
-          onSaveCustomStory={handleSaveCustomStory}
           onStartReview={() => setReviewMode(true)}
         />
       )}
@@ -619,7 +598,7 @@ export function VocabHub() {
                   : fam.words.filter((w) => index.words[w]?.l === rootLevel).length;
               const mastery = getFamilyMastery(learningState, fam);
               const isPinned = learningState.pinnedRoots.includes(fk);
-              const hasStory = Object.hasOwn(allStories, fk);
+              const hasStory = Object.hasOwn(BUILT_IN_STORIES, fk);
 
               return (
                 <button
