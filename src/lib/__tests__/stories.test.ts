@@ -24,10 +24,9 @@ describe('BUILT_IN_STORIES', () => {
         expect(step.exampleEn.trim().length).toBeGreaterThan(8);
         expect(step.exampleVi.trim().length).toBeGreaterThan(5);
 
-        if (step.imageUrl) {
-          const diskPath = path.resolve(process.cwd(), 'public', step.imageUrl.replace(/^\//, ''));
-          expect(fs.existsSync(diskPath), `Missing image asset ${step.imageUrl}`).toBe(true);
-        }
+        expect(step.imageUrl, `Story "${familyKey}" step "${step.word}" must have imageUrl`).toBeTruthy();
+        const diskPath = path.resolve(process.cwd(), 'public', step.imageUrl!.replace(/^\//, ''));
+        expect(fs.existsSync(diskPath), `Missing image asset ${step.imageUrl}`).toBe(true);
       }
 
       for (const exp of story.expansions) {

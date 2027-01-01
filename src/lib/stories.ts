@@ -82,6 +82,7 @@ export const BUILT_IN_STORIES: Record<string, RootStory> = {
         exampleEn: 'If you persist with daily practice, your English will improve.',
         exampleVi: 'Nếu bạn kiên trì luyện mỗi ngày, tiếng Anh sẽ tiến bộ.',
         mood: 'violet',
+        imageUrl: '/stories/stat-4.jpg',
       },
       {
         stepNumber: 5,
@@ -93,6 +94,7 @@ export const BUILT_IN_STORIES: Record<string, RootStory> = {
         exampleEn: 'Fear of making mistakes is the biggest obstacle to speaking.',
         exampleVi: 'Nỗi sợ nói sai là trở ngại lớn nhất khi giao tiếp.',
         mood: 'noir',
+        imageUrl: '/stories/stat-5.jpg',
       },
       {
         stepNumber: 6,
@@ -104,6 +106,7 @@ export const BUILT_IN_STORIES: Record<string, RootStory> = {
         exampleEn: 'Real kindness still exists in busy cities.',
         exampleVi: 'Sự tử tế thật sự vẫn tồn tại giữa thành phố bận rộn.',
         mood: 'mint',
+        imageUrl: '/stories/stat-6.jpg',
       },
     ],
     twist:
@@ -171,6 +174,7 @@ export const BUILT_IN_STORIES: Record<string, RootStory> = {
         exampleEn: 'Covering the cake right away had an immediate effect.',
         exampleVi: 'Úp lồng bàn ngay lập tức mang lại hiệu quả tức thì.',
         mood: 'warm',
+        imageUrl: '/stories/fact-4.jpg',
       },
       {
         stepNumber: 5,
@@ -182,6 +186,7 @@ export const BUILT_IN_STORIES: Record<string, RootStory> = {
         exampleEn: 'Cooking together brings real benefits to family bonding.',
         exampleVi: 'Cùng nhau nấu nướng mang lại lợi ích thật sự cho sự gắn kết gia đình.',
         mood: 'mint',
+        imageUrl: '/stories/fact-5.jpg',
       },
       {
         stepNumber: 6,
@@ -193,6 +198,7 @@ export const BUILT_IN_STORIES: Record<string, RootStory> = {
         exampleEn: 'This dessert contains no artificial colors or flavors.',
         exampleVi: 'Món tráng miệng này không chứa phẩm màu hay hương liệu nhân tạo.',
         mood: 'violet',
+        imageUrl: '/stories/fact-6.jpg',
       },
     ],
     twist:
@@ -248,6 +254,7 @@ export const BUILT_IN_STORIES: Record<string, RootStory> = {
         exampleEn: 'The final slide exposed where the company was losing money.',
         exampleVi: 'Slide cuối đã phơi bày chỗ công ty đang thất thoát tiền.',
         mood: 'spotlight',
+        imageUrl: '/stories/pos-3.jpg',
       },
       {
         stepNumber: 4,
@@ -259,6 +266,7 @@ export const BUILT_IN_STORIES: Record<string, RootStory> = {
         exampleEn: 'Let us postpone the final decision until Friday morning.',
         exampleVi: 'Hãy dời quyết định cuối cùng sang sáng thứ Sáu.',
         mood: 'violet',
+        imageUrl: '/stories/pos-4.jpg',
       },
       {
         stepNumber: 5,
@@ -270,6 +278,7 @@ export const BUILT_IN_STORIES: Record<string, RootStory> = {
         exampleEn: 'She stayed late to compose a clear summary for the team.',
         exampleVi: 'Cô ấy ở lại muộn để biên soạn bản tóm tắt rõ ràng cho nhóm.',
         mood: 'warm',
+        imageUrl: '/stories/pos-5.jpg',
       },
       {
         stepNumber: 6,
@@ -281,6 +290,7 @@ export const BUILT_IN_STORIES: Record<string, RootStory> = {
         exampleEn: 'The main purpose of this meeting is to save time for everyone.',
         exampleVi: 'Mục đích chính của buổi họp này là tiết kiệm thời gian cho mọi người.',
         mood: 'mint',
+        imageUrl: '/stories/pos-6.jpg',
       },
     ],
     twist:
@@ -347,6 +357,7 @@ export const BUILT_IN_STORIES: Record<string, RootStory> = {
         exampleEn: 'I did not expect him to clean the whole alley every morning.',
         exampleVi: 'Tôi không ngờ ông ấy lại dọn cả con hẻm mỗi sáng như vậy.',
         mood: 'warm',
+        imageUrl: '/stories/spect-4.jpg',
       },
       {
         stepNumber: 5,
@@ -358,6 +369,7 @@ export const BUILT_IN_STORIES: Record<string, RootStory> = {
         exampleEn: 'Knowing the full story completely changed my perspective.',
         exampleVi: 'Biết rõ đầu đuôi câu chuyện đã thay đổi hoàn toàn góc nhìn của tôi.',
         mood: 'violet',
+        imageUrl: '/stories/spect-5.jpg',
       },
       {
         stepNumber: 6,
@@ -369,6 +381,7 @@ export const BUILT_IN_STORIES: Record<string, RootStory> = {
         exampleEn: 'A few neighbors sat outside like cheerful spectators.',
         exampleVi: 'Vài người hàng xóm ngồi bên ngoài như những khán giả vui vẻ.',
         mood: 'mint',
+        imageUrl: '/stories/spect-6.jpg',
       },
     ],
     twist:
