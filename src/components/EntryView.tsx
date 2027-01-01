@@ -2,22 +2,18 @@
 
 import { useRef, useState } from 'react';
 import {
-  AudioLines,
   CheckCircle2,
   FileText,
   Headphones,
   Link2,
   Mic,
-  Moon,
   Play,
-  Sun,
   Trash2,
   Upload,
 } from 'lucide-react';
 import { GlassActionButton, GlassButton } from '@/components/liquid-glass';
 import { GlassInput } from '@/components/liquid-glass/glass-input';
 import { toast } from '@/components/liquid-glass/glass-toast';
-import { useTheme } from '@/components/AppProviders';
 import { parseSrtOrVtt, type ShadowSentence } from '@/lib/transcript';
 import type { VideoSessionRecord } from '@/lib/storage';
 
@@ -44,7 +40,6 @@ export function EntryView({
   onResumeSession,
   onDeleteSession,
 }: EntryViewProps) {
-  const { theme, toggleTheme } = useTheme();
   const [url, setUrl] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [missingDraft, setMissingDraft] = useState<MissingCaptionDraft | null>(null);
@@ -142,29 +137,9 @@ export function EntryView({
   };
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-4xl flex-col px-4 py-5 sm:px-6">
-      {/* Minimal Top Bar (40px md controls) */}
-      <header className="flex h-12 items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <div className="flex size-9 items-center justify-center rounded-xl border border-slate-900/10 bg-sky-500/15 text-sky-600 dark:border-white/15 dark:text-sky-300">
-            <AudioLines className="size-4.5" aria-hidden="true" />
-          </div>
-          <span className="text-base font-semibold tracking-tight text-slate-950 dark:text-white">
-            ShadowFlow
-          </span>
-        </div>
-
-        <GlassButton
-          size="md"
-          className="w-10 !px-0"
-          aria-label={theme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
-          onClick={toggleTheme}
-          icon={theme === 'dark' ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
-        />
-      </header>
-
+    <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col px-4 py-4 sm:px-6">
       {/* Main Centered Hero */}
-      <main className="flex flex-1 flex-col justify-center py-10 sm:py-16">
+      <main className="flex flex-1 flex-col justify-center py-8 sm:py-14">
         <section className="sf-enter mx-auto w-full max-w-2xl text-center">
           <h1 className="text-balance text-3xl font-semibold tracking-tight text-slate-950 sm:text-5xl dark:text-white">
             Dán link YouTube.
