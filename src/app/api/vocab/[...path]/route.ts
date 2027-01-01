@@ -25,6 +25,10 @@ export async function GET(
     });
 
     if (!upstreamRes.ok) {
+      // Return 204 for audio so client smoothly falls back to Web Speech API without console 403 noise.
+      if (bucket === 'audio') {
+        return new NextResponse(null, { status: 204 });
+      }
       return NextResponse.json(
         { error: `Upstream HTTP ${upstreamRes.status}` },
         { status: upstreamRes.status }

@@ -1,0 +1,1 @@
+[["claim",0,0,"claim",12,[["reclaim","reclaim"],["exclaim","exclaim"]]],["proclaim",0,0,"proclaimed",12,[["reclaim","reclaimed"]]],["reclaim",2,0,"reclaim",0,[["exclaim","exclaim"],["proclaim","proclaim"],["claim","claim"]]],["exclaim",0,0,"exclaimed",29,[["reclaim","reclaimed"],["claim","claimed"]]],["claimant",0,0,"claimant",5,[["claim","claim"]]]]

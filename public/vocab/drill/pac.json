@@ -1,0 +1,1 @@
+[["peace",0,0,"peace",32,[["pay","pay"]]],["peaceful",0,0,"peaceful",16,[["payable","payable"]]],["payment",2,0,"payment",0,[["pay","pay"],["payer","payer"]]],["pacification",0,0,"pacification",4,[["pay","pay"],["payer","payer"]]],["payer",0,0,"payer",53,[["pacification","pacification"]]],["payable",2,0,"payable",0,[["peaceful","peaceful"]]]]

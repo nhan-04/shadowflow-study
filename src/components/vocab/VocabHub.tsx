@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
@@ -10,6 +10,7 @@ import {
   FolderOpen,
   Layers,
   Search,
+  SlidersHorizontal,
   Sparkles,
 } from 'lucide-react';
 import {
@@ -34,7 +35,7 @@ import {
 
 type VocabTab = 'roots' | 'affixes' | 'topics' | 'drills';
 type RootKind = 'bound' | 'modern_base' | 'class' | 'solo';
-type RootSort = 'most' | 'few' | 'az';
+type RootSort = 'most' | 'few' | 'az' | 'za';
 
 const PAGE_SIZE = 24;
 
@@ -42,7 +43,14 @@ const KIND_LABELS: Record<RootKind, string> = {
   bound: 'Gốc từ',
   modern_base: 'Từ cơ sở',
   class: 'Nhóm từ loại',
-  solo: 'Từ đơn',
+  solo: 'Từ không có gốc',
+};
+
+const SORT_LABELS: Record<RootSort, string> = {
+  most: 'Nhiều từ nhất',
+  few: 'Ít từ nhất',
+  az: 'A–Z',
+  za: 'Z–A',
 };
 
 const LEVEL_PILL: Record<CefrLevel, string> = {
@@ -52,6 +60,15 @@ const LEVEL_PILL: Record<CefrLevel, string> = {
   B2: 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300',
 };
 
+const AFFIX_GLASS_PALETTE = [
+  'border-emerald-400/35 bg-emerald-400/18 text-emerald-950 dark:text-emerald-100',
+  'border-violet-400/35 bg-violet-400/18 text-violet-950 dark:text-violet-100',
+  'border-sky-400/35 bg-sky-400/18 text-sky-950 dark:text-sky-100',
+  'border-cyan-400/35 bg-cyan-400/18 text-cyan-950 dark:text-cyan-100',
+  'border-rose-400/35 bg-rose-400/18 text-rose-950 dark:text-rose-100',
+  'border-amber-400/35 bg-amber-400/18 text-amber-950 dark:text-amber-100',
+];
+
 export function VocabHub() {
   const [index, setIndex] = useState<VocabIndex | null>(null);
   const [loading, setLoading] = useState(true);
@@ -60,14 +77,17 @@ export function VocabHub() {
   const [tab, setTab] = useState<VocabTab>('roots');
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Root filters
+  // Root filters & popover (matches reference layout cleanly)
   const [rootKind, setRootKind] = useState<RootKind>('bound');
   const [rootLevel, setRootLevel] = useState<CefrLevel | 'ALL'>('ALL');
   const [rootSort, setRootSort] = useState<RootSort>('most');
   const [rootPage, setRootPage] = useState(0);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const filterRef = useRef<HTMLDivElement | null>(null);
 
   // Affix state
   const [affixKind, setAffixKind] = useState<'prefix' | 'suffix'>('prefix');
+  const [affixQuery, setAffixQuery] = useState('');
   const [selectedAffix, setSelectedAffix] = useState<VocabAffix | null>(null);
 
   // Topic state
@@ -105,13 +125,30 @@ export function VocabHub() {
     };
   }, []);
 
-  // Instant search results (B2 and below only)
+  // Close filter popover on outside click or Escape
+  useEffect(() => {
+    if (!filterOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (filterRef.current && !filterRef.current.contains(e.target as Node)) {
+        setFilterOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setFilterOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [filterOpen]);
+
   const searchHits = useMemo(() => {
     if (!index || !searchQuery.trim()) return [];
     return searchVocab(index, searchQuery, 12);
   }, [index, searchQuery]);
 
-  // Filtered roots list
   const filteredRoots = useMemo(() => {
     if (!index) return [];
     const entries = Object.entries(index.families).filter(([, fam]) => {
@@ -124,6 +161,7 @@ export function VocabHub() {
 
     entries.sort((a, b) => {
       if (rootSort === 'az') return a[1].label.localeCompare(b[1].label);
+      if (rootSort === 'za') return b[1].label.localeCompare(a[1].label);
       const countOf = (fam: (typeof a)[1]) =>
         rootLevel === 'ALL'
           ? fam.words.length
@@ -134,12 +172,24 @@ export function VocabHub() {
     return entries;
   }, [index, rootKind, rootLevel, rootSort]);
 
-  // Reset pagination when filter changes
   useEffect(() => {
     setRootPage(0);
   }, [rootKind, rootLevel, rootSort]);
 
-  // Filtered drills list
+  const filteredAffixes = useMemo(() => {
+    if (!index) return [];
+    const list = index.affixes[affixKind];
+    const q = affixQuery.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter(
+      (af) =>
+        af.form.toLowerCase().includes(q) ||
+        af.senses.some(
+          (s) => s.title.toLowerCase().includes(q) || s.detail.toLowerCase().includes(q)
+        )
+    );
+  }, [affixKind, affixQuery, index]);
+
   const filteredDrills = useMemo(() => {
     if (!index) return [];
     const q = drillQuery.trim().toLowerCase();
@@ -162,7 +212,7 @@ export function VocabHub() {
   if (loading) {
     return (
       <div className="mx-auto flex min-h-[55vh] max-w-5xl items-center justify-center text-sm text-slate-500 dark:text-slate-400">
-        Đang tải kho từ vựng gốc (B2 trở xuống)…
+        Đang tải kho từ vựng gốc (A1–B2)…
       </div>
     );
   }
@@ -175,7 +225,6 @@ export function VocabHub() {
     );
   }
 
-  // Active Drill View
   if (activeDrill) {
     return (
       <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6">
@@ -195,7 +244,6 @@ export function VocabHub() {
     );
   }
 
-  // Active Root / Word Card View
   if (activeCard) {
     return (
       <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6">
@@ -226,50 +274,45 @@ export function VocabHub() {
   const totalDrillPages = Math.max(1, Math.ceil(filteredDrills.length / 16));
   const pagedDrills = filteredDrills.slice(drillPage * 16, (drillPage + 1) * 16);
 
-  const affixList = index.affixes[affixKind];
+  const hasCustomFilter = rootKind !== 'bound' || rootLevel !== 'ALL' || rootSort !== 'most';
 
   return (
-    <div className="sf-enter mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 sm:px-6">
-      {/* Header + Global Search */}
-      <section className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl dark:text-white">
-              Từ vựng theo gốc từ
-            </h1>
-            <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-              <span className="font-mono-tabular font-semibold text-sky-600 dark:text-sky-300">
-                {Object.keys(index.words).length.toLocaleString()}
-              </span>{' '}
-              từ trình độ <strong>A1–B2</strong> ·{' '}
-              <span className="font-mono-tabular font-semibold">
-                {Object.keys(index.families).length.toLocaleString()}
-              </span>{' '}
-              họ từ (đã lọc bỏ toàn bộ C1/C2).
-            </p>
-          </div>
+    <div className="sf-enter mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 py-6 sm:px-6">
+      {/* Header Row: Section Title + Sub-Navigation GlassTabs */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-3xl font-extrabold tracking-tight text-slate-950 sm:text-4xl dark:text-white">
+          {tab === 'roots'
+            ? 'Gốc từ'
+            : tab === 'affixes'
+              ? 'Phụ tố'
+              : tab === 'topics'
+                ? 'Chủ đề'
+                : 'Bài tập'}
+        </h1>
 
-          <GlassTabs<VocabTab>
-            aria-label="Mục học từ vựng"
-            size="md"
-            value={tab}
-            onValueChange={(next) => {
-              setTab(next);
-              setSelectedAffix(null);
-            }}
-            options={[
-              { value: 'roots', label: 'Gốc từ', icon: <FolderOpen aria-hidden="true" /> },
-              { value: 'affixes', label: 'Phụ tố', icon: <Layers aria-hidden="true" /> },
-              { value: 'topics', label: 'Chủ đề', icon: <BookOpen aria-hidden="true" /> },
-              { value: 'drills', label: 'Bài tập', icon: <ClipboardCheck aria-hidden="true" /> },
-            ]}
-          />
-        </div>
+        <GlassTabs<VocabTab>
+          aria-label="Mục học từ vựng"
+          size="md"
+          value={tab}
+          onValueChange={(next) => {
+            setTab(next);
+            setSelectedAffix(null);
+            setFilterOpen(false);
+          }}
+          options={[
+            { value: 'roots', label: 'Gốc từ', icon: <FolderOpen aria-hidden="true" /> },
+            { value: 'affixes', label: 'Phụ tố', icon: <Layers aria-hidden="true" /> },
+            { value: 'topics', label: 'Chủ đề', icon: <BookOpen aria-hidden="true" /> },
+            { value: 'drills', label: 'Bài tập', icon: <ClipboardCheck aria-hidden="true" /> },
+          ]}
+        />
+      </div>
 
-        {/* 48px lg Liquid Glass Search Input */}
-        <div className="relative">
+      {/* Unified 48px lg Search + Filter Row (matching reference proportions) */}
+      <div className="relative flex items-center gap-2.5">
+        <div className="relative min-w-0 flex-1">
           <label htmlFor="vocab-global-search" className="sr-only">
-            Tra từ tiếng Anh, gốc từ hoặc nghĩa tiếng Việt
+            Tìm họ từ, từ tiếng Anh hoặc nghĩa tiếng Việt
           </label>
           <GlassInput
             id="vocab-global-search"
@@ -277,10 +320,12 @@ export function VocabHub() {
             type="search"
             value={searchQuery}
             onValueChange={setSearchQuery}
-            start={<Search className="size-4 text-slate-500 dark:text-slate-400" aria-hidden="true" />}
-            placeholder="Tra từ tiếng Anh, gốc từ (vd: spect, consider, ngôi sao)…"
+            start={
+              <Search className="size-4 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+            }
+            placeholder="Tìm họ từ hoặc tra từ..."
             clearable
-            clearLabel="Xóa từ khóa tìm kiếm"
+            clearLabel="Xóa từ khóa"
             className="w-full"
           />
 
@@ -288,7 +333,7 @@ export function VocabHub() {
             <div className="sf-panel-strong sf-enter absolute top-[calc(100%+8px)] right-0 left-0 z-30 max-h-80 overflow-y-auto rounded-2xl p-2 shadow-2xl">
               {searchHits.length === 0 ? (
                 <p className="px-3 py-4 text-center text-sm text-slate-500 dark:text-slate-400">
-                  Không tìm thấy từ ở mức B2 trở xuống cho &ldquo;{searchQuery.trim()}&rdquo;.
+                  Không tìm thấy kết quả cho &ldquo;{searchQuery.trim()}&rdquo;.
                 </p>
               ) : (
                 <ul className="flex flex-col gap-1">
@@ -330,115 +375,147 @@ export function VocabHub() {
             </div>
           )}
         </div>
-      </section>
 
-      {/* TAB 1: ROOTS */}
+        {/* 48px lg Filter Trigger Button + Popover (Roots tab) */}
+        {tab === 'roots' && (
+          <div ref={filterRef} className="relative shrink-0">
+            <GlassButton
+              size="lg"
+              material={hasCustomFilter ? 'tinted' : 'clear'}
+              className={hasCustomFilter ? 'bg-sky-500 text-white' : ''}
+              icon={<SlidersHorizontal aria-hidden="true" />}
+              aria-expanded={filterOpen}
+              onClick={() => setFilterOpen((o) => !o)}
+            >
+              Lọc
+            </GlassButton>
+
+            {filterOpen && (
+              <div className="sf-panel-strong sf-enter absolute top-[calc(100%+8px)] right-0 z-30 flex w-72 flex-col gap-4 rounded-2xl p-4 shadow-2xl sm:w-80">
+                <div>
+                  <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    Sắp xếp
+                  </p>
+                  <div className="mt-2 grid grid-cols-2 gap-1.5">
+                    {(Object.keys(SORT_LABELS) as RootSort[]).map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={() => setRootSort(s)}
+                        aria-pressed={rootSort === s}
+                        className={[
+                          'sf-press cursor-pointer rounded-xl border px-3 py-2 text-xs font-semibold',
+                          rootSort === s
+                            ? 'border-sky-400 bg-sky-500/25 text-slate-950 dark:text-white'
+                            : 'border-slate-900/10 bg-slate-900/5 text-slate-700 hover:bg-slate-900/10 dark:border-white/10 dark:bg-white/6 dark:text-slate-200',
+                        ].join(' ')}
+                      >
+                        {SORT_LABELS[s]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">Loại</p>
+                  <div className="mt-2 grid grid-cols-2 gap-1.5">
+                    {(Object.keys(KIND_LABELS) as RootKind[]).map((k) => (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => setRootKind(k)}
+                        aria-pressed={rootKind === k}
+                        className={[
+                          'sf-press cursor-pointer rounded-xl border px-3 py-2 text-xs font-semibold',
+                          rootKind === k
+                            ? 'border-sky-400 bg-sky-500/25 text-slate-950 dark:text-white'
+                            : 'border-slate-900/10 bg-slate-900/5 text-slate-700 hover:bg-slate-900/10 dark:border-white/10 dark:bg-white/6 dark:text-slate-200',
+                        ].join(' ')}
+                      >
+                        {KIND_LABELS[k]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    Trình độ
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {(['ALL', ...ALLOWED_LEVELS] as const).map((lv) => (
+                      <button
+                        key={lv}
+                        type="button"
+                        onClick={() => setRootLevel(lv)}
+                        aria-pressed={rootLevel === lv}
+                        className={[
+                          'sf-press font-mono-tabular cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-semibold',
+                          rootLevel === lv
+                            ? 'border-amber-400 bg-amber-400/25 text-slate-950 dark:text-amber-100'
+                            : 'border-slate-900/10 bg-slate-900/5 text-slate-700 hover:bg-slate-900/10 dark:border-white/10 dark:bg-white/6 dark:text-slate-200',
+                        ].join(' ')}
+                      >
+                        {lv === 'ALL' ? 'Tất cả' : lv}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* TAB 1: ROOTS — Liquid Glass Manila Folder Grid */}
       {tab === 'roots' && (
         <section className="flex flex-col gap-4">
-          {/* Compact Filter Strip */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(['ALL', ...ALLOWED_LEVELS] as const).map((lv) => {
-                const active = rootLevel === lv;
-                return (
-                  <button
-                    key={lv}
-                    type="button"
-                    onClick={() => setRootLevel(lv)}
-                    aria-pressed={active}
-                    className={[
-                      'sf-press font-mono-tabular cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold',
-                      active
-                        ? 'border-sky-400 bg-sky-500/20 text-sky-700 dark:text-sky-200'
-                        : 'border-slate-900/10 bg-slate-900/4 text-slate-600 hover:bg-slate-900/10 dark:border-white/10 dark:bg-white/5 dark:text-slate-300',
-                    ].join(' ')}
-                  >
-                    {lv === 'ALL' ? 'Tất cả A1–B2' : lv}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(Object.keys(KIND_LABELS) as RootKind[]).map((k) => {
-                const active = rootKind === k;
-                return (
-                  <button
-                    key={k}
-                    type="button"
-                    onClick={() => setRootKind(k)}
-                    aria-pressed={active}
-                    className={[
-                      'sf-press cursor-pointer rounded-full border px-3 py-1 text-xs font-medium',
-                      active
-                        ? 'border-indigo-400/60 bg-indigo-500/18 text-indigo-700 dark:text-indigo-200'
-                        : 'border-slate-900/10 bg-slate-900/4 text-slate-600 hover:bg-slate-900/10 dark:border-white/10 dark:bg-white/5 dark:text-slate-300',
-                    ].join(' ')}
-                  >
-                    {KIND_LABELS[k]}
-                  </button>
-                );
-              })}
-
-              <button
-                type="button"
-                onClick={() =>
-                  setRootSort((s) => (s === 'most' ? 'az' : s === 'az' ? 'few' : 'most'))
-                }
-                className="sf-press cursor-pointer rounded-full border border-slate-900/10 bg-slate-900/4 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-900/10 dark:border-white/10 dark:bg-white/6 dark:text-slate-200"
-              >
-                Xếp: {rootSort === 'most' ? 'Nhiều từ nhất' : rootSort === 'few' ? 'Ít từ nhất' : 'A–Z'}
-              </button>
-            </div>
-          </div>
-
-          <p className="font-mono-tabular text-xs text-slate-500 dark:text-slate-400">
-            {filteredRoots.length} mục · trang {rootPage + 1}/{totalRootPages}
-          </p>
-
-          {/* Root Cards Grid */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {pagedRoots.map(([fk, fam]) => {
               const count =
                 rootLevel === 'ALL'
                   ? fam.words.length
                   : fam.words.filter((w) => index.words[w]?.l === rootLevel).length;
+              const prog = drillProgress[fk];
+              const progressPct =
+                prog && prog.total > 0 ? Math.min(100, Math.round((prog.answered / prog.total) * 100)) : 0;
+
               return (
                 <button
                   key={fk}
                   type="button"
                   onClick={() => setActiveCard({ familyKey: fk, word: null })}
-                  className="sf-panel sf-press group flex cursor-pointer flex-col justify-between rounded-2xl p-4 text-left hover:border-sky-400/45"
+                  className="sf-folder-wrap sf-press group block w-full cursor-pointer text-left"
                 >
-                  <div>
-                    <div className="flex items-baseline justify-between gap-2">
-                      <h3 className="text-base font-bold tracking-tight text-slate-950 group-hover:text-sky-600 dark:text-white dark:group-hover:text-sky-300">
+                  <span className="sf-folder-tab" aria-hidden="true" />
+                  <div className="sf-folder-body flex min-h-[118px] flex-col justify-between p-4">
+                    <div>
+                      <h3 className="truncate text-lg font-extrabold tracking-tight text-slate-950 dark:text-amber-50">
                         {fam.label}
                       </h3>
-                      <span className="font-mono-tabular shrink-0 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                        {count} từ
-                      </span>
+                      <div className="mt-1 flex items-baseline justify-between gap-2">
+                        <p className="truncate text-sm text-slate-800/90 dark:text-amber-100/80">
+                          {fam.glossVi}
+                        </p>
+                        <span className="font-mono-tabular shrink-0 text-xs font-medium text-slate-800/75 dark:text-amber-200/75">
+                          {count} thẻ
+                        </span>
+                      </div>
                     </div>
-                    <p className="mt-1 line-clamp-2 text-sm text-slate-600 dark:text-slate-300">
-                      {fam.glossVi}
-                    </p>
-                  </div>
-                  <div className="mt-3 flex flex-wrap gap-1">
-                    {fam.words.slice(0, 3).map((w) => (
-                      <span
-                        key={w}
-                        className="rounded-md bg-slate-900/5 px-1.5 py-0.5 text-[11px] text-slate-600 dark:bg-white/6 dark:text-slate-300"
-                      >
-                        {w}
-                      </span>
-                    ))}
+
+                    {/* Signature bottom folder track bar */}
+                    <div className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-amber-950/15 dark:bg-amber-200/15">
+                      <div
+                        className="h-full origin-left rounded-full bg-amber-600/80 transition-transform duration-200 dark:bg-amber-300/85"
+                        style={{ transform: `scaleX(${progressPct / 100})` }}
+                      />
+                    </div>
                   </div>
                 </button>
               );
             })}
           </div>
 
-          {/* Pagination */}
           {totalRootPages > 1 && (
             <div className="flex justify-center pt-2">
               <GlassButtonGroup size="md" tempo="quick" aria-label="Phân trang gốc từ">
@@ -462,7 +539,7 @@ export function VocabHub() {
         </section>
       )}
 
-      {/* TAB 2: AFFIXES (53 Prefixes + 48 Suffixes) */}
+      {/* TAB 2: AFFIXES — Folded-Corner Pastel Liquid Glass Tiles */}
       {tab === 'affixes' && (
         <section className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -479,9 +556,20 @@ export function VocabHub() {
                 { value: 'suffix', label: `Hậu tố (${index.affixes.suffix.length})` },
               ]}
             />
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              Bấm vào từng phụ tố để xem nghĩa và các từ ví dụ B2 trở xuống.
-            </span>
+
+            <div className="w-full sm:w-64">
+              <GlassInput
+                size="sm"
+                type="search"
+                value={affixQuery}
+                onValueChange={setAffixQuery}
+                start={<Search className="size-3.5 text-slate-400" aria-hidden="true" />}
+                placeholder="Lọc tiền tố / hậu tố…"
+                clearable
+                clearLabel="Xóa lọc phụ tố"
+                className="w-full"
+              />
+            </div>
           </div>
 
           {selectedAffix && (
@@ -502,7 +590,7 @@ export function VocabHub() {
                 {selectedAffix.senses.map((s, idx) => (
                   <div
                     key={idx}
-                    className="rounded-xl border border-slate-900/8 bg-slate-900/[0.03] p-4 dark:border-white/10 dark:bg-white/[0.03]"
+                    className="rounded-xl border border-slate-900/8 bg-slate-900/[0.03] p-4 dark:border-white/10 dark:bg-white/[0.04]"
                   >
                     <h4 className="text-sm font-semibold text-slate-950 dark:text-white">
                       {s.title}
@@ -535,25 +623,23 @@ export function VocabHub() {
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 md:grid-cols-6">
-            {affixList.map((af) => {
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-6">
+            {filteredAffixes.map((af, idx) => {
               const active = selectedAffix?.key === af.key;
+              const tone = AFFIX_GLASS_PALETTE[idx % AFFIX_GLASS_PALETTE.length];
               return (
                 <button
                   key={af.key}
                   type="button"
                   onClick={() => setSelectedAffix(af)}
                   className={[
-                    'sf-panel sf-press flex cursor-pointer flex-col items-center justify-center rounded-2xl px-3 py-4 text-center',
-                    active
-                      ? 'border-sky-400 bg-sky-500/18 ring-1 ring-sky-400/45'
-                      : 'hover:border-sky-400/45',
+                    'sf-affix-tile sf-press flex min-h-[82px] cursor-pointer flex-col items-center justify-center rounded-xl border px-3 py-4 text-center',
+                    tone,
+                    active ? 'ring-2 ring-sky-400' : 'hover:brightness-110',
                   ].join(' ')}
                 >
-                  <span className="text-lg font-bold text-slate-950 dark:text-white">
-                    {af.form}
-                  </span>
-                  <span className="mt-1 line-clamp-1 text-[11px] text-slate-500 dark:text-slate-400">
+                  <span className="text-xl font-extrabold tracking-tight">{af.form}</span>
+                  <span className="mt-1 line-clamp-1 text-[11px] opacity-75">
                     {af.senses[0]?.title}
                   </span>
                 </button>
@@ -600,7 +686,7 @@ export function VocabHub() {
                             key={raw}
                             type="button"
                             onClick={() => setActiveCard({ familyKey: meta.f, word: w })}
-                            className="sf-press inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-900/10 bg-slate-900/[0.03] px-3 py-1.5 text-sm font-medium text-slate-900 hover:border-sky-400/50 hover:bg-sky-500/10 dark:border-white/10 dark:bg-white/[0.04] dark:text-white"
+                            className="sf-press inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-900/10 bg-slate-900/[0.03] px-3 py-1.5 text-sm font-medium text-slate-900 hover:border-sky-400/50 hover:bg-sky-500/10 dark:border-white/10 dark:bg-white/[0.05] dark:text-white"
                           >
                             <span>{w}</span>
                             <span
@@ -642,13 +728,10 @@ export function VocabHub() {
         </section>
       )}
 
-      {/* TAB 4: PRACTICE DRILLS (328 B2-filtered root sets) */}
+      {/* TAB 4: PRACTICE DRILLS */}
       {tab === 'drills' && (
         <section className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-slate-600 dark:text-slate-300">
-              Mỗi gốc từ một bộ câu trắc nghiệm giúp phân biệt các từ cùng gốc (tự lọc chỉ giữ câu hỏi mức B2 trở xuống).
-            </p>
+          <div className="flex flex-wrap items-center justify-end gap-3">
             <div className="w-full sm:w-72">
               <GlassInput
                 size="md"
@@ -658,7 +741,7 @@ export function VocabHub() {
                 start={<Search className="size-4 text-slate-400" aria-hidden="true" />}
                 placeholder="Tìm gốc để luyện…"
                 clearable
-                clearLabel="Xóa bộ lọc bài tập"
+                clearLabel="Xóa lọc bài tập"
                 className="w-full"
               />
             </div>
@@ -668,6 +751,7 @@ export function VocabHub() {
             {pagedDrills.map((fk) => {
               const fam = index.families[fk];
               const prog = drillProgress[fk];
+              const qCount = index.drills[fk] ?? fam.words.length;
               const pct =
                 prog && prog.total > 0 ? Math.round((prog.answered / prog.total) * 100) : 0;
 
@@ -692,7 +776,7 @@ export function VocabHub() {
                         ? prog.answered >= prog.total
                           ? `${prog.total - prog.wrongIndices.length}/${prog.total} đúng`
                           : `${prog.answered}/${prog.total} câu`
-                        : `${fam.words.length} từ`}
+                        : `${qCount} câu`}
                     </span>
                   </div>
                   {prog && prog.total > 0 && (

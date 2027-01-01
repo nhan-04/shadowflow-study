@@ -140,7 +140,7 @@ const DRILL_STORAGE_KEY = 'shadowflow.vocab.drills.v1';
 let cachedIndex: VocabIndex | null = null;
 let indexPromise: Promise<VocabIndex> | null = null;
 
-const rawPackCache = new Map<number, Promise<Record<string, { note?: string; words: Record<string, unknown> }>>>();
+const rawPackCache = new Map<number, Promise<Record<string, FamilyPackData>>>();
 const audioPackCache = new Map<number, Promise<Record<string, [Uint8Array, Uint8Array]>>>();
 const drillCache = new Map<string, Promise<FilteredDrillQuestion[]>>();
 
@@ -176,10 +176,11 @@ export async function loadFamilyPack(
   const packNum = family.file[0];
   let packPromise = rawPackCache.get(packNum);
   if (!packPromise) {
-    packPromise = fetch(`/api/vocab/words/${packNum}.json`)
+    // Self-hosted static filtered B2 pack — zero upstream proxy, zero HTTP 403 on Vercel.
+    packPromise = fetch(`/vocab/words/${packNum}.json`)
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json();
+        return res.json() as Promise<Record<string, FamilyPackData>>;
       })
       .catch((err) => {
         rawPackCache.delete(packNum);
@@ -189,35 +190,9 @@ export async function loadFamilyPack(
   }
 
   const allPacks = await packPromise;
-  const raw = allPacks[familyKey];
-  if (!raw) throw new Error(`Thiếu dữ liệu chi tiết cho gốc "${family.label}"`);
-
-  const rawRoot = (raw.words?.[familyKey] || {}) as RootDetail;
-  const allowedSet = new Set(family.words);
-
-  const filteredWords: Record<string, WordDetail> = {};
-  for (const w of family.words) {
-    const detail = raw.words?.[w] as WordDetail | undefined;
-    if (detail) {
-      filteredWords[w] = {
-        ...detail,
-        level: index.words[w]?.l ?? detail.level,
-      };
-    }
-  }
-
-  const filteredExamples = Array.isArray(rawRoot.examples)
-    ? rawRoot.examples.filter((ex) => allowedSet.has(ex) || Object.hasOwn(index.words, ex))
-    : [];
-
-  return {
-    note: raw.note,
-    root: {
-      ...rawRoot,
-      examples: filteredExamples,
-    },
-    words: filteredWords,
-  };
+  const pack = allPacks[familyKey];
+  if (!pack) throw new Error(`Thiếu dữ liệu chi tiết cho gốc "${family.label}"`);
+  return pack;
 }
 
 function decodeVoicePack(buffer: ArrayBuffer): Record<string, [Uint8Array, Uint8Array]> {
@@ -327,7 +302,8 @@ export async function loadDrillQuestions(
 ): Promise<FilteredDrillQuestion[]> {
   let promise = drillCache.get(familyKey);
   if (!promise) {
-    promise = fetch(`/api/vocab/drill/${familyKey}.json`)
+    // Self-hosted static filtered B2 drill — zero upstream proxy, zero HTTP 403 on Vercel.
+    promise = fetch(`/vocab/drill/${familyKey}.json`)
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.json() as Promise<RawDrillQuestion[]>;

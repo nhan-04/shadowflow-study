@@ -197,9 +197,6 @@ export function VocabDrillView({
             </h2>
             <p className="text-xs text-slate-600 dark:text-slate-400">{family.glossVi}</p>
           </div>
-          <span className="font-mono-tabular text-xs text-sky-600 dark:text-sky-300">
-            Chỉ từ B2 trở xuống
-          </span>
         </div>
         <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-slate-900/10 dark:bg-white/10">
           <div
@@ -223,7 +220,7 @@ export function VocabDrillView({
       ) : questions.length === 0 ? (
         <div className="sf-panel-strong flex min-h-[200px] flex-col items-center justify-center gap-3 rounded-3xl p-6 text-center">
           <p className="text-sm text-slate-600 dark:text-slate-300">
-            Gốc từ này không còn câu hỏi nào ở mức B2 trở xuống.
+            Gốc từ này chưa có câu hỏi.
           </p>
           <GlassButton size="sm" onClick={onBack}>
             Chọn gốc khác
