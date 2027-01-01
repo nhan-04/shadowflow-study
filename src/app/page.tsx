@@ -18,7 +18,7 @@ type AppSection = 'shadowing' | 'vocab';
 
 export default function HomePage() {
   const { theme, toggleTheme } = useTheme();
-  const [section, setSection] = useState<AppSection>('shadowing');
+  const [section, setSection] = useState<AppSection>('vocab');
   const [sessions, setSessions] = useState<VideoSessionRecord[]>([]);
   const [activeSession, setActiveSession] = useState<VideoSessionRecord | null>(null);
 
@@ -30,23 +30,26 @@ export default function HomePage() {
     const vParam = params.get('v');
     const tabParam = params.get('tab');
 
-    if (tabParam === 'vocab') {
-      setSection('vocab');
-    } else if (vParam) {
+    if (vParam) {
+      setSection('shadowing');
       const matched = stored.find((s) => s.videoId === vParam);
       if (matched) setActiveSession(matched);
+    } else if (tabParam === 'shadowing') {
+      setSection('shadowing');
+    } else {
+      setSection('vocab');
     }
   }, []);
 
   const syncUrl = (next: { videoId?: string | null; tab?: AppSection }) => {
     const url = new URL(window.location.href);
-    if (next.tab === 'vocab') {
-      url.searchParams.set('tab', 'vocab');
-      url.searchParams.delete('v');
-    } else {
-      url.searchParams.delete('tab');
+    if (next.tab === 'shadowing') {
+      url.searchParams.set('tab', 'shadowing');
       if (next.videoId) url.searchParams.set('v', next.videoId);
       else url.searchParams.delete('v');
+    } else {
+      url.searchParams.delete('tab');
+      url.searchParams.delete('v');
     }
     window.history.replaceState({}, '', url.toString());
   };
@@ -94,15 +97,15 @@ export default function HomePage() {
           <button
             type="button"
             onClick={() => {
-              setSection('shadowing');
-              syncUrl({ tab: 'shadowing' });
+              setSection('vocab');
+              syncUrl({ tab: 'vocab' });
             }}
             className="flex cursor-pointer items-center gap-2.5"
           >
             <div className="flex size-9 items-center justify-center rounded-xl border border-slate-900/10 bg-sky-500/15 text-sky-600 dark:border-white/15 dark:text-sky-300">
               <AudioLines className="size-4.5" aria-hidden="true" />
             </div>
-            <span className="text-base font-semibold tracking-tight text-slate-950 dark:text-white">
+            <span className="hidden text-base font-semibold tracking-tight text-slate-950 sm:inline dark:text-white">
               ShadowFlow
             </span>
           </button>

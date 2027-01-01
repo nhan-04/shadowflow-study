@@ -9,8 +9,11 @@ import {
   ChevronRight,
   ClipboardCheck,
   Lightbulb,
+  Mic,
+  Pin,
   SlidersHorizontal,
   Sparkles,
+  Square,
   Volume2,
 } from 'lucide-react';
 import {
@@ -18,6 +21,11 @@ import {
   GlassButtonGroup,
   GlassButtonGroupItem,
 } from '@/components/liquid-glass';
+import { toast } from '@/components/liquid-glass/glass-toast';
+import { compareShadowing, type ShadowingScore } from '@/lib/scoring';
+import { getTinyAsrClient, type AsrProgress } from '@/lib/tinyasr';
+import type { LearningState, WordMasteryStatus } from '@/lib/learning-path';
+import type { RootStory } from '@/lib/stories';
 import {
   loadFamilyPack,
   playWordAudio,
@@ -31,18 +39,23 @@ interface VocabCardViewProps {
   index: VocabIndex;
   familyKey: string;
   selectedWord: string | null; // null => root card
+  learningState: LearningState;
+  story?: RootStory;
   onSelectWord: (word: string | null) => void;
   onSelectFamily: (familyKey: string, word?: string | null) => void;
   onSelectTopic: (topicKey: string) => void;
   onStartDrill: (familyKey: string) => void;
+  onRateWord: (word: string, rating: WordMasteryStatus, spoke?: boolean) => void;
+  onTogglePin: (familyKey: string) => void;
+  onOpenStory: (story: RootStory) => void;
   onBack: () => void;
 }
 
 const LEVEL_BADGE: Record<CefrLevel, string> = {
-  A1: 'border-emerald-400/45 bg-emerald-400/20 text-emerald-900 dark:text-emerald-200',
-  A2: 'border-teal-400/45 bg-teal-400/20 text-teal-900 dark:text-teal-200',
-  B1: 'border-sky-400/45 bg-sky-400/20 text-sky-900 dark:text-sky-200',
-  B2: 'border-indigo-400/45 bg-indigo-400/20 text-indigo-900 dark:text-indigo-200',
+  A1: 'border-emerald-400/45 bg-emerald-400/18 text-emerald-900 dark:text-emerald-200',
+  A2: 'border-teal-400/45 bg-teal-400/18 text-teal-900 dark:text-teal-200',
+  B1: 'border-sky-400/45 bg-sky-400/18 text-sky-900 dark:text-sky-200',
+  B2: 'border-indigo-400/45 bg-indigo-400/18 text-indigo-900 dark:text-indigo-200',
 };
 
 const GRAMMAR_LABELS: Record<string, string> = {
@@ -54,23 +67,23 @@ const GRAMMAR_LABELS: Record<string, string> = {
   TI: 'Ngoại & nội động từ',
 };
 
-const DRAWER_TAB_COLORS = [
-  'bg-indigo-400/26 border-indigo-300/40 text-indigo-950 dark:text-indigo-100',
-  'bg-rose-400/22 border-rose-300/35 text-rose-950 dark:text-rose-100',
-  'bg-sky-400/22 border-sky-300/35 text-sky-950 dark:text-sky-100',
-  'bg-violet-400/22 border-violet-300/35 text-violet-950 dark:text-violet-100',
-  'bg-amber-400/22 border-amber-300/35 text-amber-950 dark:text-amber-100',
-  'bg-emerald-400/22 border-emerald-300/35 text-emerald-950 dark:text-emerald-100',
+const PREFIX_DOT_COLORS = [
+  'bg-sky-400',
+  'bg-amber-400',
+  'bg-emerald-400',
+  'bg-violet-400',
+  'bg-rose-400',
+  'bg-cyan-400',
 ];
 
 function partChipStyle(part: WordPart): string {
   if (part.key === 'bound' || part.key === 'root' || part.key === 'free' || part.key === 'base') {
-    return 'border-amber-400/50 bg-amber-400/24 text-amber-950 dark:text-amber-100';
+    return 'border-amber-400/45 bg-amber-400/18 text-amber-950 dark:text-amber-100';
   }
   if (part.key === 'suffix') {
-    return 'border-emerald-400/45 bg-emerald-400/20 text-emerald-950 dark:text-emerald-100';
+    return 'border-emerald-400/40 bg-emerald-400/16 text-emerald-950 dark:text-emerald-100';
   }
-  return 'border-sky-400/45 bg-sky-400/20 text-sky-950 dark:text-sky-100';
+  return 'border-sky-400/40 bg-sky-400/16 text-sky-950 dark:text-sky-100';
 }
 
 function partRoleLabel(part: WordPart): string {
@@ -85,13 +98,20 @@ export function VocabCardView({
   index,
   familyKey,
   selectedWord,
+  learningState,
+  story,
   onSelectWord,
   onSelectFamily,
   onSelectTopic,
   onStartDrill,
+  onRateWord,
+  onTogglePin,
+  onOpenStory,
   onBack,
 }: VocabCardViewProps) {
   const family = index.families[familyKey];
+  const asr = useMemo(() => getTinyAsrClient(), []);
+
   const [pack, setPack] = useState<FamilyPackData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -100,6 +120,12 @@ export function VocabCardView({
   const [showOrigin, setShowOrigin] = useState(false);
   const [openDrawerPanel, setOpenDrawerPanel] = useState<'none' | 'why' | 'usage'>('none');
   const [showAllSenses, setShowAllSenses] = useState(false);
+
+  // Compact TinyASR speak-the-example state on Word Card
+  const [isRecording, setIsRecording] = useState(false);
+  const [asrProgress, setAsrProgress] = useState<AsrProgress | null>(null);
+  const [spokeScore, setSpokeScore] = useState<ShadowingScore | null>(null);
+  const [didSpeakWord, setDidSpeakWord] = useState(false);
 
   const sequence = useMemo<(string | null)[]>(
     () => (family ? [null, ...family.words] : [null]),
@@ -122,7 +148,13 @@ export function VocabCardView({
     setShowOrigin(false);
     setOpenDrawerPanel('none');
     setShowAllSenses(false);
-  }, [familyKey, selectedWord]);
+    setSpokeScore(null);
+    setDidSpeakWord(false);
+    if (asr.isRecording()) {
+      asr.stopRecording().catch(() => {});
+      setIsRecording(false);
+    }
+  }, [asr, familyKey, selectedWord]);
 
   useEffect(() => {
     let cancelled = false;
@@ -164,8 +196,10 @@ export function VocabCardView({
 
   if (!family) return null;
 
+  const isPinned = learningState.pinnedRoots.includes(familyKey);
   const wordDetail = selectedWord && pack ? pack.words[selectedWord] : null;
   const wordMeta = selectedWord ? index.words[selectedWord] : null;
+  const currentMastery = selectedWord ? learningState.words[selectedWord]?.status : undefined;
   const hasDrill = Object.hasOwn(index.drills, familyKey);
   const activeGroup = family.groups[activeGroupIdx] ?? family.groups[0];
 
@@ -194,6 +228,39 @@ export function VocabCardView({
         : [wordDetail.s[0]]
       : [];
 
+  const speakTarget = wordDetail?.s?.[0]?.ex || selectedWord || '';
+
+  const handleToggleSpeak = async () => {
+    if (!speakTarget || !selectedWord) return;
+    if (isRecording) {
+      setIsRecording(false);
+      const res = await asr.stopRecording();
+      if (res.audioUrl) URL.revokeObjectURL(res.audioUrl);
+      const spoken = res.finalText.trim();
+      if (!spoken) {
+        toast('Chưa nghe rõ giọng nói');
+        return;
+      }
+      setSpokeScore(compareShadowing(speakTarget, spoken));
+      setDidSpeakWord(true);
+      return;
+    }
+
+    try {
+      await asr.ensureReady((p) => setAsrProgress(p));
+      setSpokeScore(null);
+      await asr.startRecording({
+        onTranscript: () => {},
+        onError: (msg) => toast('Lỗi micro', { description: msg }),
+      });
+      setIsRecording(true);
+    } catch (err) {
+      toast('Không mở được micro', {
+        description: err instanceof Error ? err.message : 'Hãy cấp quyền micro cho trình duyệt.',
+      });
+    }
+  };
+
   return (
     <div className="sf-enter mx-auto flex w-full max-w-4xl flex-col gap-4">
       {/* Top Action Row (40px md Liquid Glass row) */}
@@ -201,25 +268,43 @@ export function VocabCardView({
         <div className="flex flex-wrap items-center gap-2">
           <GlassButton
             size="md"
-            material="tinted"
-            className="bg-amber-500/85 text-slate-950 dark:bg-amber-400/25 dark:text-amber-100"
             icon={<ArrowLeft aria-hidden="true" />}
             onClick={selectedWord ? () => onSelectWord(null) : onBack}
           >
-            {selectedWord ? `Gốc ${family.label}` : 'Tất cả gốc từ'}
+            {selectedWord ? `Gốc ${family.label}` : 'Quay lại'}
           </GlassButton>
 
           {selectedWord && (
             <GlassButton size="md" icon={<BookOpen aria-hidden="true" />} onClick={onBack}>
-              Danh sách gốc
+              Danh sách
             </GlassButton>
           )}
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="font-mono-tabular text-xs font-medium text-slate-600 dark:text-slate-300">
-            {family.words.length} từ
-          </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <GlassButton
+            size="md"
+            material={isPinned ? 'tinted' : 'clear'}
+            className={isPinned ? 'bg-amber-500/85 text-slate-950' : ''}
+            aria-label={isPinned ? 'Bỏ ghim gốc từ này' : 'Ghim gốc từ vào lộ trình'}
+            icon={<Pin aria-hidden="true" />}
+            onClick={() => onTogglePin(familyKey)}
+          >
+            {isPinned ? 'Đã ghim' : 'Ghim'}
+          </GlassButton>
+
+          {story && (
+            <GlassButton
+              size="md"
+              material="tinted"
+              className="bg-amber-500/80 text-slate-950 dark:bg-amber-400/25 dark:text-amber-100"
+              icon={<Sparkles aria-hidden="true" />}
+              onClick={() => onOpenStory(story)}
+            >
+              Story
+            </GlassButton>
+          )}
+
           {hasDrill && (
             <GlassButton
               size="md"
@@ -234,24 +319,19 @@ export function VocabCardView({
         </div>
       </div>
 
-      {/* Signature Liquid Glass Hero Card (Amber-Gold for Root · Sapphire-Periwinkle for Word) */}
-      <article
-        className={[
-          'relative rounded-3xl px-5 py-7 sm:px-10 sm:py-9',
-          !selectedWord ? 'sf-root-glass' : 'sf-word-glass',
-        ].join(' ')}
-      >
-        {/* Top Corner Metadata: CEFR left + Position Counter right */}
+      {/* Aurora Specular Hero Crystal Card (matching mockup #1) */}
+      <article className="sf-hero-glass px-5 py-7 sm:px-10 sm:py-9">
+        {/* Top Corner Metadata: Pill Badge left + Position Counter right */}
         <div className="mb-3 flex items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             {selectedWord && wordMeta ? (
               <span
-                className={`font-mono-tabular inline-flex items-center rounded-lg border px-2.5 py-0.5 text-xs font-bold ${LEVEL_BADGE[wordMeta.l]}`}
+                className={`font-mono-tabular inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-bold ${LEVEL_BADGE[wordMeta.l]}`}
               >
                 {wordMeta.l}
               </span>
             ) : (
-              <span className="rounded-lg border border-amber-500/35 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold tracking-wide text-amber-900 uppercase dark:text-amber-200">
+              <span className="rounded-full border border-amber-400/45 bg-amber-400/18 px-3 py-0.5 text-[11px] font-bold tracking-wider text-amber-800 uppercase shadow-[0_0_18px_-4px_rgba(251,191,36,0.5)] dark:text-amber-200">
                 Gốc từ
               </span>
             )}
@@ -261,14 +341,14 @@ export function VocabCardView({
                   key={tk}
                   type="button"
                   onClick={() => onSelectTopic(tk)}
-                  className="sf-press cursor-pointer rounded-lg border border-slate-900/10 bg-white/40 px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-white/65 dark:border-white/15 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/18"
+                  className="sf-dot-pill sf-press cursor-pointer px-2.5 py-0.5 text-[11px] font-medium text-slate-700 hover:border-sky-400/40 dark:text-slate-200"
                 >
                   {index.topics[tk] || tk}
                 </button>
               ))}
           </div>
 
-          <span className="font-mono-tabular text-xs font-semibold text-slate-700/80 dark:text-slate-200/80">
+          <span className="font-mono-tabular text-xs font-semibold text-slate-600 dark:text-slate-300/85">
             {String(currentPos + 1).padStart(2, '0')} / {String(sequence.length).padStart(2, '0')}
           </span>
         </div>
@@ -285,16 +365,16 @@ export function VocabCardView({
             </GlassButton>
           </div>
         ) : !selectedWord ? (
-          /* ROOT HERO CARD (Centered Editorial Layout in Amber Liquid Glass) */
+          /* ROOT HERO CARD (Mockup #1) */
           <div className="mx-auto flex max-w-2xl flex-col items-center gap-4 text-center">
             <div>
               <h2 className="text-4xl font-extrabold tracking-tight text-slate-950 sm:text-5xl dark:text-white">
                 {family.label}
               </h2>
-              <p className="mt-2 text-xl font-semibold text-slate-900 dark:text-amber-200">
+              <p className="mt-2 text-xl font-semibold text-amber-700 dark:text-amber-300">
                 {family.glossVi}
                 {family.glossEn && (
-                  <span className="ml-2 text-base font-normal text-slate-700/80 dark:text-slate-300/85">
+                  <span className="ml-2 text-base font-normal text-slate-600 dark:text-slate-300/85">
                     · {family.glossEn}
                   </span>
                 )}
@@ -302,7 +382,7 @@ export function VocabCardView({
             </div>
 
             {pack?.root.explanation && (
-              <p className="max-w-xl text-base leading-relaxed text-slate-800 dark:text-slate-200">
+              <p className="max-w-xl text-base leading-relaxed text-slate-700 dark:text-slate-200/95">
                 {pack.root.explanation}
               </p>
             )}
@@ -316,7 +396,7 @@ export function VocabCardView({
                       key={ex}
                       type="button"
                       onClick={() => (meta ? onSelectFamily(meta.f, ex) : onSelectWord(ex))}
-                      className="sf-press inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-900/15 bg-white/75 px-3.5 py-1.5 text-sm font-semibold text-slate-900 shadow-sm hover:bg-white dark:border-white/18 dark:bg-slate-950/45 dark:text-white dark:hover:bg-slate-950/65"
+                      className="sf-dot-pill sf-press inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold text-slate-900 hover:border-sky-400/50 dark:text-white"
                     >
                       <span>{ex}</span>
                       {meta && (
@@ -329,15 +409,14 @@ export function VocabCardView({
             )}
           </div>
         ) : wordDetail ? (
-          /* WORD HERO CARD (Centered Editorial Layout in Sapphire Liquid Glass) */
+          /* WORD HERO CARD */
           <div className="mx-auto flex max-w-2xl flex-col items-center gap-4 text-center">
-            {/* Heading + POS */}
             <div className="flex items-center justify-center gap-2.5">
               <h2 className="text-4xl font-extrabold tracking-tight text-slate-950 sm:text-5xl dark:text-white">
                 {selectedWord}
               </h2>
               {wordDetail.s?.[0]?.pos && (
-                <span className="font-mono-tabular rounded-lg border border-slate-900/20 bg-white/45 px-2 py-0.5 text-xs font-bold text-slate-800 dark:border-white/25 dark:bg-white/12 dark:text-slate-100">
+                <span className="font-mono-tabular sf-dot-pill px-2 py-0.5 text-xs font-bold text-slate-800 dark:text-slate-100">
                   {wordDetail.s[0].pos}
                 </span>
               )}
@@ -345,17 +424,17 @@ export function VocabCardView({
 
             {/* UK & US Pronunciation */}
             {(wordDetail.uk || wordDetail.us) && (
-              <div className="flex flex-wrap items-center justify-center gap-2.5">
+              <div className="flex flex-wrap items-center justify-center gap-2">
                 {wordDetail.uk && (
                   <button
                     type="button"
                     onClick={() => playWordAudio(index, familyKey, selectedWord, 'UK')}
                     aria-label={`Nghe phát âm Anh-Anh ${wordDetail.uk}`}
-                    className="sf-press inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-900/12 bg-white/50 px-3 py-1 text-xs font-medium text-slate-900 hover:bg-white/80 dark:border-white/16 dark:bg-white/10 dark:text-slate-100 dark:hover:bg-white/18"
+                    className="sf-dot-pill sf-press inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium text-slate-900 dark:text-slate-100"
                   >
                     <strong>UK</strong>
                     <span className="font-mono-tabular">{wordDetail.uk}</span>
-                    <Volume2 className="size-3.5 text-sky-600 dark:text-sky-300" aria-hidden="true" />
+                    <Volume2 className="size-3.5 text-sky-500 dark:text-sky-300" aria-hidden="true" />
                   </button>
                 )}
                 {wordDetail.us && (
@@ -363,11 +442,11 @@ export function VocabCardView({
                     type="button"
                     onClick={() => playWordAudio(index, familyKey, selectedWord, 'US')}
                     aria-label={`Nghe phát âm Anh-Mỹ ${wordDetail.us}`}
-                    className="sf-press inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-900/12 bg-white/50 px-3 py-1 text-xs font-medium text-slate-900 hover:bg-white/80 dark:border-white/16 dark:bg-white/10 dark:text-slate-100 dark:hover:bg-white/18"
+                    className="sf-dot-pill sf-press inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium text-slate-900 dark:text-slate-100"
                   >
                     <strong>US</strong>
                     <span className="font-mono-tabular">{wordDetail.us}</span>
-                    <Volume2 className="size-3.5 text-sky-600 dark:text-sky-300" aria-hidden="true" />
+                    <Volume2 className="size-3.5 text-sky-500 dark:text-sky-300" aria-hidden="true" />
                   </button>
                 )}
               </div>
@@ -387,7 +466,7 @@ export function VocabCardView({
                       <button
                         type="button"
                         onClick={() => setActivePart((cur) => (cur === part ? null : part))}
-                        className={`sf-press inline-flex cursor-pointer items-center gap-1 rounded-xl border px-3 py-1.5 text-sm font-semibold shadow-sm ${partChipStyle(part)}`}
+                        className={`sf-press inline-flex cursor-pointer items-center gap-1 rounded-xl border px-3 py-1.5 text-sm font-semibold ${partChipStyle(part)}`}
                       >
                         <span>{part.text}</span>
                         {part.gloss && <span className="font-normal opacity-85">({part.gloss})</span>}
@@ -405,14 +484,13 @@ export function VocabCardView({
               </div>
             )}
 
-            {/* Usage & Spelling Hint */}
             {(usageNote || wordDetail.spelling) && (
-              <p className="max-w-lg text-xs leading-relaxed text-slate-700 dark:text-sky-200/90">
+              <p className="max-w-lg text-xs leading-relaxed text-slate-600 dark:text-sky-200/90">
                 {[usageNote, wordDetail.spelling].filter(Boolean).join(' · ')}
               </p>
             )}
 
-            {/* Meanings (1st featured centered, expandable for all senses) */}
+            {/* Meanings */}
             {visibleSenses.length > 0 && (
               <div className="mt-1 flex w-full flex-col gap-3">
                 {visibleSenses.map((sense, idx) => (
@@ -433,11 +511,11 @@ export function VocabCardView({
                       {sense.vi}
                     </p>
                     {sense.en && (
-                      <p className="text-sm text-slate-700 dark:text-slate-300">{sense.en}</p>
+                      <p className="text-sm text-slate-600 dark:text-slate-300">{sense.en}</p>
                     )}
                     {sense.ex && (
-                      <p className="flex flex-wrap items-center justify-center gap-2 text-sm italic text-slate-800 dark:text-slate-200">
-                        <span className="not-italic rounded-full border border-slate-900/12 bg-white/75 px-2.5 py-0.5 text-[11px] font-semibold text-slate-800 dark:border-white/18 dark:bg-white/12 dark:text-slate-100">
+                      <p className="flex flex-wrap items-center justify-center gap-2 text-sm italic text-slate-700 dark:text-slate-200">
+                        <span className="not-italic sf-dot-pill rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-slate-800 dark:text-slate-100">
                           Ví dụ
                         </span>
                         <span>{sense.ex}</span>
@@ -455,7 +533,7 @@ export function VocabCardView({
                   <button
                     type="button"
                     onClick={() => setShowAllSenses((v) => !v)}
-                    className="mx-auto inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-slate-700 hover:text-slate-950 dark:text-slate-200 dark:hover:text-white"
+                    className="mx-auto inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-slate-600 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white"
                   >
                     <span>
                       {showAllSenses ? 'Thu gọn nghĩa' : `Xem đủ ${wordDetail.s.length} nghĩa`}
@@ -468,18 +546,89 @@ export function VocabCardView({
                 )}
               </div>
             )}
+
+            {/* Compact TinyASR Speak-Example + 1-Tap Mastery Row */}
+            <div className="mt-2 flex w-full flex-col items-center gap-3 border-t border-slate-900/10 pt-4 dark:border-white/12">
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <GlassButton
+                  size="sm"
+                  material="tinted"
+                  className={
+                    isRecording
+                      ? 'bg-rose-500 text-white'
+                      : 'bg-sky-500/85 text-white dark:bg-sky-500/35 dark:text-sky-100'
+                  }
+                  icon={isRecording ? <Square aria-hidden="true" /> : <Mic aria-hidden="true" />}
+                  onClick={handleToggleSpeak}
+                >
+                  {isRecording
+                    ? 'Dừng & Chấm'
+                    : asrProgress?.phase === 'downloading'
+                      ? `Tải TinyASR ${asrProgress.percent}%`
+                      : 'Nói thử câu ví dụ'}
+                </GlassButton>
+
+                {spokeScore && (
+                  <span className="font-mono-tabular rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-200">
+                    Khớp {spokeScore.score}% ({spokeScore.correctCount}/{spokeScore.totalCount})
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-center gap-1.5">
+                {(
+                  [
+                    {
+                      id: 'learning' as const,
+                      label: 'Chưa nhớ',
+                      activeCls: 'border-rose-400/70 bg-rose-500/25 text-rose-900 dark:text-rose-100',
+                    },
+                    {
+                      id: 'familiar' as const,
+                      label: 'Đang nhớ',
+                      activeCls:
+                        'border-amber-400/70 bg-amber-400/25 text-amber-950 dark:text-amber-100',
+                    },
+                    {
+                      id: 'mastered' as const,
+                      label: 'Đã thuộc',
+                      activeCls:
+                        'border-emerald-400/70 bg-emerald-500/25 text-emerald-950 dark:text-emerald-100',
+                    },
+                  ] as const
+                ).map((opt) => {
+                  const active = currentMastery === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => onRateWord(selectedWord, opt.id, didSpeakWord)}
+                      className={[
+                        'sf-press cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold',
+                        active
+                          ? opt.activeCls
+                          : 'border-slate-900/12 bg-white/50 text-slate-700 hover:bg-white/80 dark:border-white/15 dark:bg-white/[0.05] dark:text-slate-300 dark:hover:bg-white/10',
+                      ].join(' ')}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         ) : null}
       </article>
 
-      {/* Contextual Action Buttons right below card (Origin / Why it means this / Usage) */}
+      {/* Contextual Action Buttons right below card (Origin / Why / Usage) + Prev/Next */}
       <div className="flex flex-col items-center gap-3">
         <div className="flex flex-wrap items-center justify-center gap-2">
           {!selectedWord && (pack?.root.history || pack?.note) && (
             <GlassButton
               size="md"
               material="tinted"
-              className="bg-slate-900 text-white dark:bg-sky-500/35 dark:text-white"
+              className="bg-slate-900 text-white dark:bg-sky-500/30 dark:text-white"
               icon={<Sparkles aria-hidden="true" />}
               onClick={() => setShowOrigin((v) => !v)}
             >
@@ -494,12 +643,10 @@ export function VocabCardView({
               className={
                 openDrawerPanel === 'why'
                   ? 'bg-amber-500 text-slate-950'
-                  : 'bg-slate-900 text-white dark:bg-sky-500/35 dark:text-white'
+                  : 'bg-slate-900 text-white dark:bg-sky-500/30 dark:text-white'
               }
               icon={<Lightbulb aria-hidden="true" />}
-              onClick={() =>
-                setOpenDrawerPanel((p) => (p === 'why' ? 'none' : 'why'))
-              }
+              onClick={() => setOpenDrawerPanel((p) => (p === 'why' ? 'none' : 'why'))}
             >
               Vì sao mang nghĩa này
             </GlassButton>
@@ -512,19 +659,16 @@ export function VocabCardView({
               className={
                 openDrawerPanel === 'usage'
                   ? 'bg-sky-500 text-white'
-                  : 'bg-slate-900 text-white dark:bg-indigo-500/35 dark:text-white'
+                  : 'bg-slate-900 text-white dark:bg-indigo-500/30 dark:text-white'
               }
               icon={<SlidersHorizontal aria-hidden="true" />}
-              onClick={() =>
-                setOpenDrawerPanel((p) => (p === 'usage' ? 'none' : 'usage'))
-              }
+              onClick={() => setOpenDrawerPanel((p) => (p === 'usage' ? 'none' : 'usage'))}
             >
               Cách dùng
             </GlassButton>
           )}
         </div>
 
-        {/* Expandable Origin / Why / Usage Glass Detail Sheet */}
         {!selectedWord && showOrigin && (pack?.root.history || pack?.note) && (
           <div className="sf-panel-strong sf-enter w-full max-w-2xl rounded-2xl p-5 text-sm leading-relaxed text-slate-800 dark:text-slate-200">
             {pack.root.history || pack.note}
@@ -683,42 +827,41 @@ export function VocabCardView({
         </GlassButtonGroup>
       </div>
 
-      {/* Signature Liquid Glass Tabbed Folder Drawer (Prefix tabs attached flush on top of drawer) */}
-      <div className="mx-auto w-full max-w-3xl pt-1">
+      {/* Floating Dot-Accented Prefix Pills + Rounded Crystal Word Tray (Mockup #1) */}
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 pt-2">
         <div
           role="tablist"
           aria-label="Các từ cùng họ theo tiền tố"
-          className="flex flex-wrap items-end gap-1 px-2"
+          className="flex flex-wrap items-center gap-2"
         >
           {family.groups.map((g, idx) => {
             const isActive = idx === activeGroupIdx;
-            const colorCls = DRAWER_TAB_COLORS[idx % DRAWER_TAB_COLORS.length];
+            const dotCls = PREFIX_DOT_COLORS[idx % PREFIX_DOT_COLORS.length];
             return (
               <button
                 key={`${g.form}-${idx}`}
                 type="button"
                 role="tab"
                 aria-selected={isActive}
+                data-active={isActive}
                 onClick={() => setActiveGroupIdx(idx)}
-                className={[
-                  'sf-press inline-flex cursor-pointer items-baseline gap-1.5 rounded-t-xl border border-b-0 px-3.5 text-xs font-semibold backdrop-blur-md transition-[padding,opacity]',
-                  colorCls,
-                  isActive ? 'z-10 -mb-px py-2.5 opacity-100' : 'py-2 opacity-75 hover:opacity-100',
-                ].join(' ')}
+                className="sf-dot-pill sf-press inline-flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100"
               >
+                <span className={`size-1.5 shrink-0 rounded-full ${dotCls}`} aria-hidden="true" />
                 <span>{g.form}</span>
-                <span className="font-mono-tabular text-[11px] opacity-75">{g.words.length}</span>
+                <span className="font-mono-tabular text-[11px] opacity-65">{g.words.length}</span>
               </button>
             );
           })}
         </div>
 
         {activeGroup && (
-          <div role="tabpanel" className="sf-drawer-body rounded-2xl rounded-tl-none p-4">
+          <div role="tabpanel" className="sf-glass-card rounded-2xl p-4">
             <div className="flex flex-wrap gap-2">
               {activeGroup.words.map((w) => {
                 const isSelected = w === selectedWord;
                 const lv = index.words[w]?.l;
+                const status = learningState.words[w]?.status;
                 return (
                   <button
                     key={w}
@@ -726,15 +869,27 @@ export function VocabCardView({
                     onClick={() => onSelectWord(w)}
                     aria-current={isSelected ? 'page' : undefined}
                     className={[
-                      'sf-press inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3.5 py-2 text-sm font-semibold shadow-sm',
+                      'sf-dot-pill sf-press inline-flex cursor-pointer items-center gap-2 px-3.5 py-2 text-sm font-semibold text-slate-900 dark:text-slate-100',
                       isSelected
-                        ? 'border-sky-400 bg-sky-500/28 text-slate-950 ring-1 ring-sky-300/60 dark:text-white'
-                        : 'border-slate-900/12 bg-white/80 text-slate-900 hover:bg-white dark:border-white/15 dark:bg-slate-950/55 dark:text-slate-100 dark:hover:bg-slate-900/80',
+                        ? 'border-sky-400 bg-sky-500/22 ring-1 ring-sky-300/60 dark:text-white'
+                        : 'hover:border-sky-400/40',
                     ].join(' ')}
                   >
+                    {status === 'mastered' && (
+                      <span
+                        className="size-1.5 rounded-full bg-emerald-400"
+                        aria-label="Đã thuộc"
+                      />
+                    )}
+                    {status === 'familiar' && (
+                      <span
+                        className="size-1.5 rounded-full bg-amber-400"
+                        aria-label="Đang nhớ"
+                      />
+                    )}
                     <span>{w}</span>
                     {lv && (
-                      <span className="font-mono-tabular text-[10px] font-semibold opacity-65">
+                      <span className="font-mono-tabular text-[10px] font-semibold opacity-60">
                         {lv}
                       </span>
                     )}

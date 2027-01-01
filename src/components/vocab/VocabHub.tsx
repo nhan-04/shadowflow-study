@@ -1,14 +1,16 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
+  Compass,
   FolderOpen,
   Layers,
+  Pin,
   Search,
   SlidersHorizontal,
   Sparkles,
@@ -20,8 +22,24 @@ import {
   GlassTabs,
 } from '@/components/liquid-glass';
 import { GlassInput } from '@/components/liquid-glass/glass-input';
+import { LearningPathView } from '@/components/vocab/LearningPathView';
 import { VocabCardView } from '@/components/vocab/VocabCardView';
 import { VocabDrillView } from '@/components/vocab/VocabDrillView';
+import { VocabReviewSession } from '@/components/vocab/VocabReviewSession';
+import { VocabStoryView } from '@/components/vocab/VocabStoryView';
+import {
+  createDefaultLearningState,
+  getDueWords,
+  getFamilyMastery,
+  loadLearningState,
+  recordWordReview,
+  saveLearningState,
+  togglePinnedRoot,
+  type LearningProfile,
+  type LearningState,
+  type WordMasteryStatus,
+} from '@/lib/learning-path';
+import { getAllStories, type RootStory } from '@/lib/stories';
 import {
   ALLOWED_LEVELS,
   loadDrillProgress,
@@ -33,7 +51,7 @@ import {
   type VocabIndex,
 } from '@/lib/vocab';
 
-type VocabTab = 'roots' | 'affixes' | 'topics' | 'drills';
+type VocabTab = 'path' | 'roots' | 'affixes' | 'topics' | 'drills';
 type RootKind = 'bound' | 'modern_base' | 'class' | 'solo';
 type RootSort = 'most' | 'few' | 'az' | 'za';
 
@@ -60,13 +78,14 @@ const LEVEL_PILL: Record<CefrLevel, string> = {
   B2: 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300',
 };
 
-const AFFIX_GLASS_PALETTE = [
-  'border-emerald-400/35 bg-emerald-400/18 text-emerald-950 dark:text-emerald-100',
-  'border-violet-400/35 bg-violet-400/18 text-violet-950 dark:text-violet-100',
-  'border-sky-400/35 bg-sky-400/18 text-sky-950 dark:text-sky-100',
-  'border-cyan-400/35 bg-cyan-400/18 text-cyan-950 dark:text-cyan-100',
-  'border-rose-400/35 bg-rose-400/18 text-rose-950 dark:text-rose-100',
-  'border-amber-400/35 bg-amber-400/18 text-amber-950 dark:text-amber-100',
+// 6-column Stained-Crystal Jewel Palette matching uploaded Mockup #3
+const JEWEL_TILE_PALETTE = [
+  'border-emerald-300/40 bg-gradient-to-b from-emerald-400/32 via-teal-500/20 to-emerald-950/35 text-emerald-950 dark:text-white',
+  'border-violet-300/40 bg-gradient-to-b from-violet-400/32 via-indigo-500/22 to-violet-950/35 text-violet-950 dark:text-white',
+  'border-sky-300/40 bg-gradient-to-b from-sky-400/32 via-blue-500/22 to-sky-950/35 text-sky-950 dark:text-white',
+  'border-cyan-300/40 bg-gradient-to-b from-cyan-400/32 via-teal-500/20 to-cyan-950/35 text-cyan-950 dark:text-white',
+  'border-rose-300/40 bg-gradient-to-b from-rose-400/30 via-fuchsia-500/18 to-rose-950/35 text-rose-950 dark:text-white',
+  'border-amber-300/40 bg-gradient-to-b from-amber-400/30 via-yellow-500/18 to-amber-950/35 text-amber-950 dark:text-white',
 ];
 
 export function VocabHub() {
@@ -74,10 +93,15 @@ export function VocabHub() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [tab, setTab] = useState<VocabTab>('roots');
+  const [learningState, setLearningState] = useState<LearningState>(() =>
+    createDefaultLearningState()
+  );
+
+  // Default landing tab: Personalized Learning Path
+  const [tab, setTab] = useState<VocabTab>('path');
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Root filters & popover (matches reference layout cleanly)
+  // Root filters & popover
   const [rootKind, setRootKind] = useState<RootKind>('bound');
   const [rootLevel, setRootLevel] = useState<CefrLevel | 'ALL'>('ALL');
   const [rootSort, setRootSort] = useState<RootSort>('most');
@@ -98,14 +122,25 @@ export function VocabHub() {
   const [drillPage, setDrillPage] = useState(0);
   const [drillProgress, setDrillProgress] = useState<Record<string, DrillProgressRecord>>({});
 
-  // Active detail views
+  // Active sub-views
   const [activeCard, setActiveCard] = useState<{ familyKey: string; word: string | null } | null>(
     null
   );
   const [activeDrill, setActiveDrill] = useState<string | null>(null);
+  const [activeStory, setActiveStory] = useState<RootStory | null>(null);
+  const [reviewMode, setReviewMode] = useState(false);
+
+  const updateLearningState = useCallback((updater: (prev: LearningState) => LearningState) => {
+    setLearningState((prev) => {
+      const next = updater(prev);
+      saveLearningState(next);
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
+    setLearningState(loadLearningState());
     loadVocabIndex()
       .then((data) => {
         if (!cancelled) {
@@ -125,7 +160,6 @@ export function VocabHub() {
     };
   }, []);
 
-  // Close filter popover on outside click or Escape
   useEffect(() => {
     if (!filterOpen) return;
     const onDown = (e: MouseEvent) => {
@@ -143,6 +177,51 @@ export function VocabHub() {
       document.removeEventListener('keydown', onKey);
     };
   }, [filterOpen]);
+
+  const allStories = useMemo(
+    () => getAllStories(learningState.customStories),
+    [learningState.customStories]
+  );
+
+  const handleUpdateProfile = useCallback(
+    (profile: LearningProfile) => {
+      updateLearningState((prev) => ({ ...prev, profile }));
+    },
+    [updateLearningState]
+  );
+
+  const handleImportState = useCallback((restored: LearningState) => {
+    saveLearningState(restored);
+    setLearningState(restored);
+  }, []);
+
+  const handleRateWord = useCallback(
+    (word: string, rating: WordMasteryStatus, spoke = false) => {
+      updateLearningState((prev) => recordWordReview(prev, word, rating, Date.now(), spoke));
+    },
+    [updateLearningState]
+  );
+
+  const handleTogglePin = useCallback(
+    (familyKey: string) => {
+      updateLearningState((prev) => togglePinnedRoot(prev, familyKey));
+    },
+    [updateLearningState]
+  );
+
+  const handleSaveCustomStory = useCallback(
+    (story: RootStory) => {
+      updateLearningState((prev) => ({
+        ...prev,
+        customStories: {
+          ...prev.customStories,
+          [story.familyKey]: story,
+        },
+      }));
+      setActiveStory((cur) => (cur?.familyKey === story.familyKey ? story : cur));
+    },
+    [updateLearningState]
+  );
 
   const searchHits = useMemo(() => {
     if (!index || !searchQuery.trim()) return [];
@@ -212,7 +291,7 @@ export function VocabHub() {
   if (loading) {
     return (
       <div className="mx-auto flex min-h-[55vh] max-w-5xl items-center justify-center text-sm text-slate-500 dark:text-slate-400">
-        Đang tải kho từ vựng gốc (A1–B2)…
+        Đang tải kho từ vựng gốc…
       </div>
     );
   }
@@ -221,6 +300,38 @@ export function VocabHub() {
     return (
       <div className="mx-auto flex min-h-[55vh] max-w-5xl flex-col items-center justify-center gap-3 text-center">
         <p className="text-sm text-rose-600 dark:text-rose-300">{error || 'Lỗi tải dữ liệu'}</p>
+      </div>
+    );
+  }
+
+  if (reviewMode) {
+    const dueWords = getDueWords(learningState, index);
+    return (
+      <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6">
+        <VocabReviewSession
+          index={index}
+          dueWords={dueWords}
+          onRateWord={handleRateWord}
+          onExit={() => setReviewMode(false)}
+        />
+      </div>
+    );
+  }
+
+  if (activeStory) {
+    const liveStory = allStories[activeStory.familyKey] ?? activeStory;
+    return (
+      <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6">
+        <VocabStoryView
+          index={index}
+          story={liveStory}
+          onBack={() => setActiveStory(null)}
+          onOpenWord={(fk, w) => {
+            setActiveStory(null);
+            setActiveCard({ familyKey: fk, word: w });
+          }}
+          onSaveCustomStory={handleSaveCustomStory}
+        />
       </div>
     );
   }
@@ -251,6 +362,8 @@ export function VocabHub() {
           index={index}
           familyKey={activeCard.familyKey}
           selectedWord={activeCard.word}
+          learningState={learningState}
+          story={allStories[activeCard.familyKey]}
           onSelectWord={(w) => setActiveCard((cur) => (cur ? { ...cur, word: w } : null))}
           onSelectFamily={(fk, w = null) => setActiveCard({ familyKey: fk, word: w })}
           onSelectTopic={(tk) => {
@@ -261,6 +374,12 @@ export function VocabHub() {
           onStartDrill={(fk) => {
             setActiveCard(null);
             setActiveDrill(fk);
+          }}
+          onRateWord={handleRateWord}
+          onTogglePin={handleTogglePin}
+          onOpenStory={(st) => {
+            setActiveCard(null);
+            setActiveStory(st);
           }}
           onBack={() => setActiveCard(null)}
         />
@@ -276,39 +395,47 @@ export function VocabHub() {
 
   const hasCustomFilter = rootKind !== 'bound' || rootLevel !== 'ALL' || rootSort !== 'most';
 
+  const pageHeading =
+    tab === 'path'
+      ? 'Lộ trình'
+      : tab === 'roots'
+        ? 'Gốc từ'
+        : tab === 'affixes'
+          ? 'Phụ tố'
+          : tab === 'topics'
+            ? 'Chủ đề'
+            : 'Bài tập';
+
   return (
     <div className="sf-enter mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 py-6 sm:px-6">
       {/* Header Row: Section Title + Sub-Navigation GlassTabs */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-extrabold tracking-tight text-slate-950 sm:text-4xl dark:text-white">
-          {tab === 'roots'
-            ? 'Gốc từ'
-            : tab === 'affixes'
-              ? 'Phụ tố'
-              : tab === 'topics'
-                ? 'Chủ đề'
-                : 'Bài tập'}
+          {pageHeading}
         </h1>
 
-        <GlassTabs<VocabTab>
-          aria-label="Mục học từ vựng"
-          size="md"
-          value={tab}
-          onValueChange={(next) => {
-            setTab(next);
-            setSelectedAffix(null);
-            setFilterOpen(false);
-          }}
-          options={[
-            { value: 'roots', label: 'Gốc từ', icon: <FolderOpen aria-hidden="true" /> },
-            { value: 'affixes', label: 'Phụ tố', icon: <Layers aria-hidden="true" /> },
-            { value: 'topics', label: 'Chủ đề', icon: <BookOpen aria-hidden="true" /> },
-            { value: 'drills', label: 'Bài tập', icon: <ClipboardCheck aria-hidden="true" /> },
-          ]}
-        />
+        <div className="max-w-full overflow-x-auto pb-1 sm:overflow-visible sm:pb-0">
+          <GlassTabs<VocabTab>
+            aria-label="Mục học từ vựng"
+            size="md"
+            value={tab}
+            onValueChange={(next) => {
+              setTab(next);
+              setSelectedAffix(null);
+              setFilterOpen(false);
+            }}
+            options={[
+              { value: 'path', label: 'Lộ trình', icon: <Compass aria-hidden="true" /> },
+              { value: 'roots', label: 'Gốc từ', icon: <FolderOpen aria-hidden="true" /> },
+              { value: 'affixes', label: 'Phụ tố', icon: <Layers aria-hidden="true" /> },
+              { value: 'topics', label: 'Chủ đề', icon: <BookOpen aria-hidden="true" /> },
+              { value: 'drills', label: 'Bài tập', icon: <ClipboardCheck aria-hidden="true" /> },
+            ]}
+          />
+        </div>
       </div>
 
-      {/* Unified 48px lg Search + Filter Row (matching reference proportions) */}
+      {/* Unified 48px lg Search + Filter Row */}
       <div className="relative flex items-center gap-2.5">
         <div className="relative min-w-0 flex-1">
           <label htmlFor="vocab-global-search" className="sr-only">
@@ -467,7 +594,21 @@ export function VocabHub() {
         )}
       </div>
 
-      {/* TAB 1: ROOTS — Liquid Glass Manila Folder Grid */}
+      {/* TAB 0: PERSONALIZED LEARNING PATH */}
+      {tab === 'path' && (
+        <LearningPathView
+          index={index}
+          state={learningState}
+          onUpdateProfile={handleUpdateProfile}
+          onImportState={handleImportState}
+          onOpenFamily={(fk) => setActiveCard({ familyKey: fk, word: null })}
+          onOpenStory={(st) => setActiveStory(st)}
+          onSaveCustomStory={handleSaveCustomStory}
+          onStartReview={() => setReviewMode(true)}
+        />
+      )}
+
+      {/* TAB 1: ROOTS — Sleek Aurora Specular Liquid Glass Cards (Mockup #2, zero folder notch) */}
       {tab === 'roots' && (
         <section className="flex flex-col gap-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -476,40 +617,50 @@ export function VocabHub() {
                 rootLevel === 'ALL'
                   ? fam.words.length
                   : fam.words.filter((w) => index.words[w]?.l === rootLevel).length;
-              const prog = drillProgress[fk];
-              const progressPct =
-                prog && prog.total > 0 ? Math.min(100, Math.round((prog.answered / prog.total) * 100)) : 0;
+              const mastery = getFamilyMastery(learningState, fam);
+              const isPinned = learningState.pinnedRoots.includes(fk);
+              const hasStory = Object.hasOwn(allStories, fk);
 
               return (
                 <button
                   key={fk}
                   type="button"
                   onClick={() => setActiveCard({ familyKey: fk, word: null })}
-                  className="sf-folder-wrap sf-press group block w-full cursor-pointer text-left"
+                  className="sf-glass-card sf-press flex min-h-[118px] cursor-pointer flex-col justify-between p-4 text-left"
                 >
-                  <span className="sf-folder-tab" aria-hidden="true" />
-                  <div className="sf-folder-body flex min-h-[118px] flex-col justify-between p-4">
-                    <div>
-                      <h3 className="truncate text-lg font-extrabold tracking-tight text-slate-950 dark:text-amber-50">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="truncate text-lg font-extrabold tracking-tight text-slate-950 dark:text-white">
                         {fam.label}
                       </h3>
-                      <div className="mt-1 flex items-baseline justify-between gap-2">
-                        <p className="truncate text-sm text-slate-800/90 dark:text-amber-100/80">
-                          {fam.glossVi}
-                        </p>
-                        <span className="font-mono-tabular shrink-0 text-xs font-medium text-slate-800/75 dark:text-amber-200/75">
-                          {count} thẻ
-                        </span>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {hasStory && (
+                          <Sparkles
+                            className="size-3.5 text-amber-400"
+                            aria-label="Có câu chuyện gốc từ"
+                          />
+                        )}
+                        {isPinned && (
+                          <Pin className="size-3.5 text-sky-400" aria-label="Đã ghim" />
+                        )}
                       </div>
                     </div>
-
-                    {/* Signature bottom folder track bar */}
-                    <div className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-amber-950/15 dark:bg-amber-200/15">
-                      <div
-                        className="h-full origin-left rounded-full bg-amber-600/80 transition-transform duration-200 dark:bg-amber-300/85"
-                        style={{ transform: `scaleX(${progressPct / 100})` }}
-                      />
+                    <div className="mt-1 flex items-baseline justify-between gap-2">
+                      <p className="truncate text-sm text-slate-600 dark:text-slate-300">
+                        {fam.glossVi}
+                      </p>
+                      <span className="font-mono-tabular shrink-0 text-xs font-semibold text-amber-600 dark:text-amber-300/90">
+                        {count} thẻ
+                      </span>
                     </div>
+                  </div>
+
+                  {/* Real Mastery Glowing Gold Bar */}
+                  <div className="mt-4 sf-progress-track">
+                    <div
+                      className="sf-progress-gold"
+                      style={{ transform: `scaleX(${mastery.percent / 100})` }}
+                    />
                   </div>
                 </button>
               );
@@ -539,7 +690,7 @@ export function VocabHub() {
         </section>
       )}
 
-      {/* TAB 2: AFFIXES — Folded-Corner Pastel Liquid Glass Tiles */}
+      {/* TAB 2: AFFIXES — 6-Column Jewel-Toned Liquid Glass Tiles (Mockup #3) */}
       {tab === 'affixes' && (
         <section className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -573,7 +724,7 @@ export function VocabHub() {
           </div>
 
           {selectedAffix && (
-            <div className="sf-panel-strong sf-enter rounded-2xl p-5">
+            <div className="sf-hero-glass sf-enter p-5">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
                   <Sparkles className="size-4 text-sky-400" aria-hidden="true" />
@@ -607,7 +758,7 @@ export function VocabHub() {
                             type="button"
                             disabled={!meta}
                             onClick={() => meta && setActiveCard({ familyKey: meta.f, word: w })}
-                            className="sf-press inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-900/10 bg-slate-900/5 px-2.5 py-1 text-xs hover:border-sky-400/50 hover:bg-sky-500/10 disabled:cursor-default disabled:opacity-70 dark:border-white/10 dark:bg-white/6"
+                            className="sf-dot-pill sf-press inline-flex cursor-pointer items-center gap-1.5 px-2.5 py-1 text-xs hover:border-sky-400/50 disabled:cursor-default disabled:opacity-70"
                           >
                             <span className="font-semibold text-slate-900 dark:text-white">
                               {w}
@@ -623,23 +774,23 @@ export function VocabHub() {
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-6">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-6">
             {filteredAffixes.map((af, idx) => {
               const active = selectedAffix?.key === af.key;
-              const tone = AFFIX_GLASS_PALETTE[idx % AFFIX_GLASS_PALETTE.length];
+              const tone = JEWEL_TILE_PALETTE[idx % JEWEL_TILE_PALETTE.length];
               return (
                 <button
                   key={af.key}
                   type="button"
                   onClick={() => setSelectedAffix(af)}
                   className={[
-                    'sf-affix-tile sf-press flex min-h-[82px] cursor-pointer flex-col items-center justify-center rounded-xl border px-3 py-4 text-center',
+                    'sf-jewel-tile sf-press flex min-h-[86px] cursor-pointer flex-col items-center justify-center border px-3 py-4 text-center',
                     tone,
-                    active ? 'ring-2 ring-sky-400' : 'hover:brightness-110',
+                    active ? 'ring-2 ring-white/80' : '',
                   ].join(' ')}
                 >
                   <span className="text-xl font-extrabold tracking-tight">{af.form}</span>
-                  <span className="mt-1 line-clamp-1 text-[11px] opacity-75">
+                  <span className="mt-1 line-clamp-1 text-[11px] opacity-85">
                     {af.senses[0]?.title}
                   </span>
                 </button>
@@ -669,7 +820,7 @@ export function VocabHub() {
 
               <div className="flex flex-col gap-3">
                 {(index.topicGroups[selectedTopic] || []).map(([viTitle, enTitle, wordList], i) => (
-                  <div key={i} className="sf-panel rounded-2xl p-4">
+                  <div key={i} className="sf-glass-card p-4">
                     <div className="flex flex-wrap items-baseline gap-2">
                       <h3 className="text-sm font-semibold text-slate-950 dark:text-white">
                         {viTitle}
@@ -686,7 +837,7 @@ export function VocabHub() {
                             key={raw}
                             type="button"
                             onClick={() => setActiveCard({ familyKey: meta.f, word: w })}
-                            className="sf-press inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-900/10 bg-slate-900/[0.03] px-3 py-1.5 text-sm font-medium text-slate-900 hover:border-sky-400/50 hover:bg-sky-500/10 dark:border-white/10 dark:bg-white/[0.05] dark:text-white"
+                            className="sf-dot-pill sf-press inline-flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-slate-900 hover:border-sky-400/50 dark:text-white"
                           >
                             <span>{w}</span>
                             <span
@@ -703,7 +854,7 @@ export function VocabHub() {
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
               {Object.entries(index.topics).map(([tk, label]) => {
                 const groups = index.topicGroups[tk] || [];
                 const totalWords = groups.reduce((acc, g) => acc + g[2].length, 0);
@@ -712,12 +863,10 @@ export function VocabHub() {
                     key={tk}
                     type="button"
                     onClick={() => setSelectedTopic(tk)}
-                    className="sf-panel sf-press flex cursor-pointer flex-col justify-between rounded-2xl p-4 text-left hover:border-sky-400/45"
+                    className="sf-glass-card sf-press flex cursor-pointer flex-col justify-between p-4 text-left"
                   >
-                    <h3 className="text-base font-semibold text-slate-950 dark:text-white">
-                      {label}
-                    </h3>
-                    <p className="font-mono-tabular mt-2 text-xs text-slate-500 dark:text-slate-400">
+                    <h3 className="text-base font-bold text-slate-950 dark:text-white">{label}</h3>
+                    <p className="font-mono-tabular mt-2 text-xs text-amber-600 dark:text-amber-300/85">
                       {totalWords} từ · {groups.length} nhóm
                     </p>
                   </button>
@@ -747,7 +896,7 @@ export function VocabHub() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {pagedDrills.map((fk) => {
               const fam = index.families[fk];
               const prog = drillProgress[fk];
@@ -760,7 +909,7 @@ export function VocabHub() {
                   key={fk}
                   type="button"
                   onClick={() => setActiveDrill(fk)}
-                  className="sf-panel sf-press flex cursor-pointer flex-col gap-2 rounded-2xl p-4 text-left hover:border-sky-400/45"
+                  className="sf-glass-card sf-press flex cursor-pointer flex-col gap-2.5 p-4 text-left"
                 >
                   <div className="flex items-baseline justify-between gap-2">
                     <div className="min-w-0">
@@ -771,7 +920,7 @@ export function VocabHub() {
                         {fam.glossVi}
                       </span>
                     </div>
-                    <span className="font-mono-tabular shrink-0 text-xs font-medium text-sky-600 dark:text-sky-300">
+                    <span className="font-mono-tabular shrink-0 text-xs font-semibold text-amber-600 dark:text-amber-300">
                       {prog
                         ? prog.answered >= prog.total
                           ? `${prog.total - prog.wrongIndices.length}/${prog.total} đúng`
@@ -779,14 +928,12 @@ export function VocabHub() {
                         : `${qCount} câu`}
                     </span>
                   </div>
-                  {prog && prog.total > 0 && (
-                    <div className="h-1 w-full overflow-hidden rounded-full bg-slate-900/10 dark:bg-white/10">
-                      <div
-                        className="h-full origin-left rounded-full bg-emerald-400"
-                        style={{ transform: `scaleX(${Math.max(0.03, pct / 100)})` }}
-                      />
-                    </div>
-                  )}
+                  <div className="sf-progress-track">
+                    <div
+                      className="sf-progress-gold"
+                      style={{ transform: `scaleX(${pct / 100})` }}
+                    />
+                  </div>
                 </button>
               );
             })}

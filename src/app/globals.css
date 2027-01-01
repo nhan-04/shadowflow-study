@@ -6,10 +6,10 @@
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
 
-  --surface-page: #f4f6fb;
-  --surface-panel: rgba(255, 255, 255, 0.78);
-  --surface-panel-strong: rgba(255, 255, 255, 0.92);
-  --border-subtle: rgba(15, 23, 42, 0.1);
+  --surface-page: #eef3fb;
+  --surface-panel: rgba(255, 255, 255, 0.72);
+  --surface-panel-strong: rgba(255, 255, 255, 0.88);
+  --border-subtle: rgba(15, 23, 42, 0.11);
   --border-strong: rgba(15, 23, 42, 0.18);
   --text-primary: #0f172a;
   --text-secondary: #475569;
@@ -19,16 +19,16 @@
 }
 
 .dark {
-  --surface-page: #070b14;
-  --surface-panel: rgba(15, 23, 42, 0.66);
-  --surface-panel-strong: rgba(15, 23, 42, 0.84);
-  --border-subtle: rgba(255, 255, 255, 0.1);
-  --border-strong: rgba(255, 255, 255, 0.18);
+  --surface-page: #050811;
+  --surface-panel: rgba(255, 255, 255, 0.048);
+  --surface-panel-strong: rgba(12, 18, 34, 0.64);
+  --border-subtle: rgba(255, 255, 255, 0.13);
+  --border-strong: rgba(255, 255, 255, 0.22);
   --text-primary: #f8fafc;
   --text-secondary: #cbd5e1;
   --text-muted: #94a3b8;
   --accent-primary: #38bdf8;
-  --accent-soft: rgba(56, 189, 248, 0.14);
+  --accent-soft: rgba(56, 189, 248, 0.16);
 }
 
 html,
@@ -49,178 +49,238 @@ body {
 .sf-panel {
   background: var(--surface-panel);
   border: 1px solid var(--border-subtle);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(22px) saturate(1.35);
+  -webkit-backdrop-filter: blur(22px) saturate(1.35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
 .sf-panel-strong {
   background: var(--surface-panel-strong);
   border: 1px solid var(--border-subtle);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
-}
-
-/* Liquid Glass Manila Folder Card (Roots Grid) */
-.sf-folder-wrap {
-  position: relative;
-  padding-top: 12px;
-}
-
-.sf-folder-tab {
-  position: absolute;
-  top: 0;
-  left: 14px;
-  width: 34%;
-  height: 14px;
-  border-radius: 10px 10px 0 0;
-  border: 1px solid rgba(217, 119, 6, 0.36);
-  border-bottom: 0;
-  background: linear-gradient(180deg, rgba(251, 191, 36, 0.42), rgba(251, 191, 36, 0.28));
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  box-shadow: inset 0 1px 0 rgba(255, 251, 235, 0.65);
-  pointer-events: none;
-}
-
-.dark .sf-folder-tab {
-  border-color: rgba(251, 191, 36, 0.34);
-  background: linear-gradient(180deg, rgba(251, 191, 36, 0.26), rgba(245, 158, 11, 0.16));
-  box-shadow: inset 0 1px 0 rgba(254, 243, 199, 0.36);
-}
-
-.sf-folder-body {
-  position: relative;
-  border-radius: 16px;
-  border: 1px solid rgba(217, 119, 6, 0.36);
-  background: linear-gradient(
-    160deg,
-    rgba(254, 240, 138, 0.56) 0%,
-    rgba(253, 224, 71, 0.38) 52%,
-    rgba(251, 191, 36, 0.28) 100%
-  );
-  backdrop-filter: blur(18px) saturate(1.3);
-  -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  backdrop-filter: blur(26px) saturate(1.4);
+  -webkit-backdrop-filter: blur(26px) saturate(1.4);
   box-shadow:
-    inset 0 1px 0 rgba(255, 251, 235, 0.78),
-    0 10px 24px -14px rgba(180, 83, 9, 0.35),
-    0 2px 0 rgba(180, 83, 9, 0.24);
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 20px 44px -26px rgba(0, 0, 0, 0.65);
+}
+
+/* =========================================================================
+   Aurora Specular Liquid Glass Cards (matching uploaded visionOS mockups)
+   ========================================================================= */
+
+.sf-glass-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  background: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(255, 255, 255, 0.52) 100%
+  );
+  backdrop-filter: blur(24px) saturate(1.45);
+  -webkit-backdrop-filter: blur(24px) saturate(1.45);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 12px 28px -18px rgba(15, 23, 42, 0.22);
   transition: transform 180ms var(--ease-out), border-color 180ms ease, box-shadow 180ms ease;
 }
 
-.dark .sf-folder-body {
-  border-color: rgba(251, 191, 36, 0.34);
-  background: linear-gradient(
-    160deg,
-    rgba(251, 191, 36, 0.2) 0%,
-    rgba(245, 158, 11, 0.11) 55%,
-    rgba(15, 23, 42, 0.62) 100%
-  );
-  box-shadow:
-    inset 0 1px 0 rgba(254, 243, 199, 0.3),
-    0 14px 30px -16px rgba(0, 0, 0, 0.72),
-    0 2px 0 rgba(251, 191, 36, 0.22);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .sf-folder-wrap:hover .sf-folder-body {
-    transform: translateY(-2px);
-    border-color: rgba(251, 191, 36, 0.62);
-  }
-}
-
-/* Liquid Glass Root Hero Card (Amber-Gold) */
-.sf-root-glass {
-  border: 1px solid rgba(217, 119, 6, 0.38);
+.dark .sf-glass-card {
+  border-color: rgba(255, 255, 255, 0.16);
   background: linear-gradient(
     155deg,
-    rgba(254, 240, 138, 0.62) 0%,
-    rgba(253, 224, 71, 0.42) 55%,
-    rgba(251, 191, 36, 0.32) 100%
-  );
-  backdrop-filter: blur(24px) saturate(1.35);
-  -webkit-backdrop-filter: blur(24px) saturate(1.35);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 251, 235, 0.85),
-    0 20px 44px -22px rgba(180, 83, 9, 0.38);
-}
-
-.dark .sf-root-glass {
-  border-color: rgba(251, 191, 36, 0.36);
-  background: linear-gradient(
-    155deg,
-    rgba(251, 191, 36, 0.22) 0%,
-    rgba(245, 158, 11, 0.12) 50%,
-    rgba(15, 23, 42, 0.7) 100%
+    rgba(255, 255, 255, 0.085) 0%,
+    rgba(255, 255, 255, 0.028) 58%,
+    rgba(10, 15, 29, 0.36) 100%
   );
   box-shadow:
-    inset 0 1px 0 rgba(254, 243, 199, 0.32),
-    0 24px 52px -24px rgba(0, 0, 0, 0.8);
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+    0 16px 36px -20px rgba(0, 0, 0, 0.85);
 }
 
-/* Liquid Glass Word Hero Card (Sapphire-Periwinkle) */
-.sf-word-glass {
-  border: 1px solid rgba(99, 102, 241, 0.32);
-  background: linear-gradient(
-    155deg,
-    rgba(199, 210, 254, 0.66) 0%,
-    rgba(186, 230, 253, 0.46) 55%,
-    rgba(224, 231, 255, 0.56) 100%
-  );
-  backdrop-filter: blur(24px) saturate(1.35);
-  -webkit-backdrop-filter: blur(24px) saturate(1.35);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.85),
-    0 20px 44px -22px rgba(37, 99, 235, 0.32);
-}
-
-.dark .sf-word-glass {
-  border-color: rgba(147, 197, 253, 0.32);
-  background: linear-gradient(
-    155deg,
-    rgba(129, 140, 248, 0.24) 0%,
-    rgba(56, 189, 248, 0.13) 52%,
-    rgba(15, 23, 42, 0.74) 100%
-  );
-  box-shadow:
-    inset 0 1px 0 rgba(224, 231, 255, 0.3),
-    0 24px 52px -24px rgba(0, 0, 0, 0.82);
-}
-
-/* Liquid Glass Prefix Folder Drawer */
-.sf-drawer-body {
-  border: 1px solid rgba(99, 102, 241, 0.28);
-  background: linear-gradient(180deg, rgba(199, 210, 254, 0.44), rgba(191, 219, 254, 0.36));
-  backdrop-filter: blur(20px) saturate(1.25);
-  -webkit-backdrop-filter: blur(20px) saturate(1.25);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
-}
-
-.dark .sf-drawer-body {
-  border-color: rgba(147, 197, 253, 0.26);
-  background: linear-gradient(180deg, rgba(99, 102, 241, 0.18), rgba(15, 23, 42, 0.7));
-  box-shadow: inset 0 1px 0 rgba(224, 231, 255, 0.22);
-}
-
-/* Folded-corner Affix Glass Tile */
-.sf-affix-tile {
-  position: relative;
-  overflow: hidden;
-  backdrop-filter: blur(18px) saturate(1.3);
-  -webkit-backdrop-filter: blur(18px) saturate(1.3);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26), 0 10px 24px -16px rgba(0, 0, 0, 0.6);
-}
-
-.sf-affix-tile::after {
+/* Specular light glint along the top edge */
+.sf-glass-card::before,
+.sf-hero-glass::before {
   content: '';
   position: absolute;
   top: 0;
-  right: 0;
-  width: 14px;
-  height: 14px;
-  background: linear-gradient(225deg, rgba(255, 255, 255, 0.34) 48%, transparent 52%);
+  left: 12%;
+  right: 12%;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.72) 50%,
+    transparent 100%
+  );
   pointer-events: none;
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .sf-glass-card:hover {
+    transform: translateY(-2px);
+    border-color: rgba(148, 197, 255, 0.42);
+  }
+  .dark .sf-glass-card:hover {
+    border-color: rgba(255, 255, 255, 0.34);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.42),
+      0 20px 44px -20px rgba(0, 0, 0, 0.92),
+      0 0 28px -12px rgba(251, 191, 36, 0.22);
+  }
+}
+
+/* Hero Crystal Card for Root / Word / Review (Image #1) */
+.sf-hero-glass {
+  position: relative;
+  overflow: hidden;
+  border-radius: 26px;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  background: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.82) 0%,
+    rgba(255, 255, 255, 0.56) 100%
+  );
+  backdrop-filter: blur(30px) saturate(1.5);
+  -webkit-backdrop-filter: blur(30px) saturate(1.5);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 24px 54px -26px rgba(15, 23, 42, 0.25);
+}
+
+.dark .sf-hero-glass {
+  border-color: rgba(255, 255, 255, 0.2);
+  background: linear-gradient(
+    148deg,
+    rgba(255, 255, 255, 0.095) 0%,
+    rgba(255, 255, 255, 0.032) 52%,
+    rgba(9, 14, 28, 0.48) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+    0 28px 64px -24px rgba(0, 0, 0, 0.9),
+    0 0 60px -30px rgba(251, 191, 36, 0.24);
+}
+
+/* Warm Golden Glow Progress Bar (Image #2) */
+.sf-progress-track {
+  height: 6px;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: rgba(15, 23, 42, 0.1);
+}
+
+.dark .sf-progress-track {
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+.sf-progress-gold {
+  height: 100%;
+  transform-origin: left center;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #f59e0b 0%, #fcd34d 62%, #fef08a 100%);
+  box-shadow: 0 0 14px rgba(251, 191, 36, 0.62);
+  transition: transform 240ms var(--ease-out);
+}
+
+/* Floating Dot-Accented Prefix Pill (Image #1) */
+.sf-dot-pill {
+  border-radius: 12px;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(18px) saturate(1.3);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.dark .sf-dot-pill {
+  border-color: rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.055);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.dark .sf-dot-pill[data-active='true'] {
+  border-color: rgba(125, 211, 252, 0.55);
+  background: rgba(56, 189, 248, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    0 0 18px -4px rgba(56, 189, 248, 0.45);
+}
+
+/* Jewel-Toned Liquid Glass Affix Tile with Overhead Specular Dome Glow (Image #3) */
+.sf-jewel-tile {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  backdrop-filter: blur(22px) saturate(1.5);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+    0 14px 30px -18px rgba(0, 0, 0, 0.72);
+  transition: transform 180ms var(--ease-out), filter 180ms ease, border-color 180ms ease;
+}
+
+.sf-jewel-tile::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: 16%;
+  right: 16%;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.9) 50%,
+    transparent 100%
+  );
+  filter: blur(0.6px);
+  pointer-events: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sf-jewel-tile:hover {
+    transform: translateY(-2px);
+    filter: brightness(1.1);
+  }
+}
+
+/* 3D Flip Story Cards */
+.sf-story-scene {
+  perspective: 1200px;
+}
+
+.sf-story-card-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 320ms var(--ease-out);
+}
+
+.sf-story-card-inner[data-flipped='true'] {
+  transform: rotateY(180deg);
+}
+
+.sf-story-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  border-radius: 24px;
+  overflow: hidden;
+}
+
+.sf-story-back {
+  transform: rotateY(180deg);
+}
+
+/* Tactile Press & Subtle Entrance */
 .sf-press {
   transition: transform 150ms var(--ease-out), background-color 150ms ease, border-color 150ms ease;
 }
@@ -283,7 +343,10 @@ body {
   .sf-rec-dot {
     animation: none !important;
   }
-  .sf-press {
+  .sf-press,
+  .sf-glass-card,
+  .sf-jewel-tile,
+  .sf-story-card-inner {
     transition: opacity 150ms ease, background-color 150ms ease !important;
   }
   .sf-press:active {

@@ -273,8 +273,8 @@ export function EntryView({
           )}
 
           {/* Crystal-Clear 3-Step Learning Order */}
-          <ol className="mt-10 grid grid-cols-1 gap-3 text-left sm:grid-cols-3">
-            <li className="sf-panel rounded-2xl p-4">
+          <ol className="mt-10 grid grid-cols-1 gap-3.5 text-left sm:grid-cols-3">
+            <li className="sf-glass-card p-4">
               <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-sky-600 uppercase dark:text-sky-300">
                 <Headphones className="size-4" aria-hidden="true" />
                 <span>Bước 1 · Nghe</span>
@@ -283,7 +283,7 @@ export function EntryView({
                 Nghe đúng câu đang học, chỉnh tốc độ 0.75× đến 1× và lặp lại đến khi quen nhịp.
               </p>
             </li>
-            <li className="sf-panel rounded-2xl p-4">
+            <li className="sf-glass-card p-4">
               <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-cyan-600 uppercase dark:text-cyan-300">
                 <Mic className="size-4" aria-hidden="true" />
                 <span>Bước 2 · Nhại</span>
@@ -292,7 +292,7 @@ export function EntryView({
                 Bấm Nói (phím R) và đọc lại. TinyASR nhận diện tiếng Anh ngay trên máy của bạn.
               </p>
             </li>
-            <li className="sf-panel rounded-2xl p-4">
+            <li className="sf-glass-card p-4">
               <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-emerald-600 uppercase dark:text-emerald-300">
                 <CheckCircle2 className="size-4" aria-hidden="true" />
                 <span>Bước 3 · Chấm</span>
@@ -329,7 +329,7 @@ export function EntryView({
                 return (
                   <li
                     key={item.videoId}
-                    className="sf-panel group flex items-center gap-3 rounded-2xl p-2.5 transition-colors hover:border-sky-400/40"
+                    className="sf-glass-card group flex items-center gap-3 p-2.5"
                   >
                     <button
                       type="button"
